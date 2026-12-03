@@ -4,7 +4,7 @@ Unicode true
 
 !define APP_NAME "抖音直播伴侣-个性化歌唱（酷狗版）"
 !define APP_EXE "DouyinLiveSing-Kugou.exe"
-!define APP_VERSION "1.0.0"
+!define APP_VERSION "1.0.1"
 !define APP_PUBLISHER "DouyinLiveSing"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DouyinLiveSing-Kugou"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"

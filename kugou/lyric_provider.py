@@ -146,6 +146,47 @@ def _search_api(artist, title):
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _song_search(keyword):
+    """酷狗歌曲搜索（用于歌手缺失时反查歌手）。"""
+    url = "https://songsearch.kugou.com/song_search_v2?" + urllib.parse.urlencode({
+        "keyword": keyword, "page": 1, "pagesize": 10,
+        "platform": "WebFilter", "userid": -1, "clientver": 2000,
+        "iscorrection": 1, "privilege_filter": 0, "filter": 10,
+    })
+    data = _http_json(url)
+    body = data.get("data") or {}
+    return body.get("lists") or body.get("info") or []
+
+
+def _clean_name(s):
+    return re.sub(r"\s+", "", s or "").lower()
+
+
+def _resolve_artist(title, duration_s=None):
+    """按“歌名 + 时长”反查歌手。
+
+    酷狗歌词搜索必须带歌手（只搜歌名会返回 0 条），而部分播放器
+    的媒体信息里 artist 为空，导致明明有歌词却搜不到。
+    """
+    try:
+        items = _song_search(title)
+    except Exception:
+        return ""
+    best, best_gap = "", None
+    for it in items:
+        name = it.get("SongName") or ""
+        singer = (it.get("SingerName") or "").strip()
+        dur = it.get("Duration") or 0
+        if not singer or _clean_name(name) != _clean_name(title):
+            continue
+        gap = abs(dur - duration_s) if (duration_s and dur) else 0
+        if duration_s and dur and gap > 8:
+            continue
+        if best_gap is None or gap < best_gap:
+            best, best_gap = singer, gap
+    return best
+
+
 def _pick_best(results, duration_s):
     """优先选有同步歌词、时长最接近的；同时长下优先简体字多的。"""
     candidates = [r for r in results if r.get("syncedLyrics")]
@@ -176,6 +217,7 @@ def _pick_best(results, duration_s):
 class LyricProvider:
     def __init__(self):
         self._cache = {}  # (artist, title) -> lines or None(标记查过无结果)
+        self._artist_by_title = {}  # title -> 反查到的歌手
 
     def get(self, title, artist, duration_s=None, force_refresh=False):
         """返回 lines 列表；无歌词返回 []。"""
@@ -198,25 +240,17 @@ class LyricProvider:
             except Exception:
                 pass
 
-        # 1) 酷狗歌词（KRC，逐字时间轴，与酷狗显示一致）
-        lines, source = None, ""
-        try:
-            got = _kugou_fetch(artist, title, duration_s)
-            if got and any(ln.get("text") for ln in got):
-                lines, source = got, "kugou"
-        except Exception as e:
-            print(f"[lyric] 酷狗歌词失败 {artist} - {title}: {e!r}")
+        # 1) 先用媒体信息里的歌手查：酷狗 KRC 优先，lrclib 兜底
+        lines, source = self._attempt(title, artist, duration_s)
 
-        # 2) 退回 lrclib
+        # 2) 歌手为空/查不到时，按歌名+时长反查歌手后重试一次
         if not lines:
-            try:
-                results = _search_api(artist, title)
-                best = _pick_best(results, duration_s)
-                if best:
-                    lines = parse_lrc(best["syncedLyrics"])
-                    source = "lrclib"
-            except Exception as e:
-                print(f"[lyric] lrclib 搜索失败 {artist} - {title}: {e!r}")
+            resolved = self._artist_by_title.get(title) or _resolve_artist(title, duration_s)
+            if resolved:
+                self._artist_by_title[title] = resolved
+                if resolved != (artist or ""):
+                    print(f"[lyric] 歌手缺失，按歌名反查到 {resolved!r}，重试 {title}", flush=True)
+                    lines, source = self._attempt(title, resolved, duration_s)
 
         if lines:
             try:
@@ -230,3 +264,24 @@ class LyricProvider:
 
         self._cache[key] = None
         return []
+
+    def _attempt(self, title, artist, duration_s):
+        """一次完整查询：酷狗 KRC → lrclib，返回 (lines, source)。"""
+        try:
+            got = _kugou_fetch(artist, title, duration_s)
+            if got and any(ln.get("text") for ln in got):
+                return got, "kugou"
+        except Exception as e:
+            print(f"[lyric] 酷狗歌词失败 {artist} - {title}: {e!r}", flush=True)
+        try:
+            results = _search_api(artist, title)
+            best = _pick_best(results, duration_s)
+            if best:
+                return parse_lrc(best["syncedLyrics"]), "lrclib"
+        except Exception as e:
+            print(f"[lyric] lrclib 搜索失败 {artist} - {title}: {e!r}", flush=True)
+        return None, ""
+
+    def resolved_artist(self, title):
+        """返回按歌名反查到的歌手（供界面展示）。"""
+        return self._artist_by_title.get(title, "")

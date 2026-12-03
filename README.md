@@ -1,9 +1,9 @@
 # 抖音直播伴侣-个性化歌唱
 
 > 实时歌词浮窗，让直播间的歌词“按句滚动、可调节奏”。  
-> 当前版本：**酷狗版 v1.0.0**
+> 当前版本：**酷狗版 v1.0.1**
 
-![版本](https://img.shields.io/badge/version-1.0.0-blue)
+![版本](https://img.shields.io/badge/version-1.0.1-blue)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)
 ![Python](https://img.shields.io/badge/python-3.12-green)
 
@@ -11,14 +11,14 @@
 
 | 版本 | 状态 | 说明 |
 | --- | --- | --- |
-| 酷狗版 | `v1.0.0` | 当前发布，读取酷狗音乐播放状态与歌词 |
+| 酷狗版 | `v1.0.1` | 当前发布，读取酷狗音乐播放状态与歌词 |
 | 网易云版 | 规划中 | 复用公共 UI 与歌词框架，新增网易云数据源 |
 | QQ 音乐版 | 规划中 | 复用公共 UI 与歌词框架，新增 QQ 音乐数据源 |
 
 ## 下载
 
 1. 打开本仓库的 [Releases](../../releases/latest) 页面；
-2. 普通用户下载 `DouyinLiveSing-Kugou-Setup-1.0.0.exe`（Windows 10/11 x64，内置 WebView2 运行时，无需另装依赖）；
+2. 普通用户下载 `DouyinLiveSing-Kugou-Setup-1.0.1.exe`（Windows 10/11 x64，内置 WebView2 运行时，无需另装依赖）；
 3. 双击安装，桌面会出现“抖音直播伴侣-个性化歌唱（酷狗版）”快捷方式。
 
 想研究源码的用户，可以直接 `Code → Download ZIP`，或 `git clone` 后按“源码运行”操作。
@@ -84,7 +84,7 @@ python kugou\app.py
 powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 ```
 
-- 产物：`kugou\release\DouyinLiveSing-Kugou-Setup-1.0.0.exe`
+- 产物：`kugou\release\DouyinLiveSing-Kugou-Setup-1.0.1.exe`
 - 离线打包：使用本机 Python 依赖与本地 NSIS，不联网下载 Electron/npm 包
 - WebView2 离线安装包缓存在 `kugou\build\webview2\`，首次构建会自动下载一次
 - 安装包按用户安装（`%LOCALAPPDATA%\Programs\DouyinLiveSing-Kugou`），不需要管理员权限
@@ -108,8 +108,8 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 | 产品主名 | 抖音直播伴侣-个性化歌唱 | — |
 | 源码目录 | 小写平台名 | `kugou/`、`netease/`、`qqmusic/` |
 | 可执行文件 | `DouyinLiveSing-<Edition>.exe` | `DouyinLiveSing-Kugou.exe` |
-| 安装包 | `DouyinLiveSing-<Edition>-Setup-<version>.exe` | `DouyinLiveSing-Kugou-Setup-1.0.0.exe` |
-| Release 标签 | `<edition>-v<version>` | `kugou-v1.0.0` |
+| 安装包 | `DouyinLiveSing-<Edition>-Setup-<version>.exe` | `DouyinLiveSing-Kugou-Setup-1.0.1.exe` |
+| Release 标签 | `<edition>-v<version>` | `kugou-v1.0.1` |
 | 桌面快捷方式 | 抖音直播伴侣-个性化歌唱（<平台>版） | 抖音直播伴侣-个性化歌唱（酷狗版） |
 
 GitHub 仓库名使用英文 slug（平台不支持中文仓库名），中文主名体现在 README、Release 标题与安装包显示名中。
