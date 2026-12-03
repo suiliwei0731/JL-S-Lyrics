@@ -25,9 +25,8 @@ from app_paths import (
     CONFIG_PATH, STATE_PATH, CMD_PATH, WORKER_LOG,
 )
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
-# 皮肤预设：只给颜色组合，字体/字号由用户独立调整
 SKINS = [
     {"id": "default", "name": "简约白",  "cur_color": "#ffffff", "other_color": "#9a9a9a"},
     {"id": "gold",    "name": "金色",    "cur_color": "#ffd84d", "other_color": "#8a7a3a"},
@@ -44,6 +43,7 @@ DEFAULTS = {
     "align": "left", "triangle": True, "tri_size": 26, "line_gap": 14,
     "prev_rows": 1, "next_rows": 1, "scroll_speed": 0.1, "offset_ms": 0,
     "bg_color": "#00ff00", "bg_mode": "green", "max_chars": 10,
+    "click_through": False,
 }
 
 
@@ -60,7 +60,6 @@ class _LOGFONTW(ctypes.Structure):
 
 
 def list_installed_fonts():
-    """用 GDI 枚举系统已安装字体族（含用户自行安装的字体）。"""
     families = set()
     FONTENUMPROC = ctypes.WINFUNCTYPE(
         ctypes.c_int, ctypes.POINTER(_LOGFONTW), ctypes.c_void_p,
@@ -78,7 +77,7 @@ def list_installed_fonts():
     hdc = ctypes.windll.user32.GetDC(0)
     try:
         lf = _LOGFONTW()
-        lf.lfCharSet = 1  # DEFAULT_CHARSET，枚举所有字符集的字体
+        lf.lfCharSet = 1
         ctypes.windll.gdi32.EnumFontFamiliesExW(
             hdc, ctypes.byref(lf), FONTENUMPROC(_cb), 0, 0)
     finally:
@@ -87,22 +86,19 @@ def list_installed_fonts():
 
 
 class Api:
-    # 子进程 state.json 超过此秒数未更新 → 判定卡死，杀掉重启
     STALE_TIMEOUT = 4.0
 
     def __init__(self):
         self.lock = threading.Lock()
         self.cfg = dict(DEFAULTS)
         self._load_config()
-        self._console_window = None  # main 里注入
-        self._overlay_window = None  # 保留（已由 _overlay_proc 取代，供 set_overlay_size 兜底）
-        self._overlay_proc = None    # 独立浮窗子进程
-        self._overlay_errf = None    # 浮窗 stderr 日志句柄（stop_overlay 时关闭）
-        # 酷狗状态采集放在独立子进程：UIA 的 COM 调用偶发永久阻塞并持 GIL，
-        # 同进程会冻住 UI；子进程卡死由看门狗杀进程重启，主 UI 不受影响。
+        self._console_window = None
+        self._overlay_window = None
+        self._overlay_proc = None
+        self._overlay_errf = None
         self.state_path = STATE_PATH
         self.cmd_path = CMD_PATH
-        self._last_state = {}      # 最近一次读到的快照（兜底）
+        self._last_state = {}
         self._worker = None
         self._worker_lock = threading.Lock()
         self._last_worker_check = 0.0
@@ -112,11 +108,9 @@ class Api:
         if not os.path.exists(CONFIG_PATH):
             self._save_config()
 
-    # ---------- 配置持久化 ----------
     def _load_config(self):
         path = CONFIG_PATH
         if not os.path.exists(path):
-            # 兼容源码运行：沿用项目目录下的旧配置，首次启动后写入用户数据目录
             legacy = os.path.join(BUNDLE_DIR, "config.json")
             path = legacy if os.path.exists(legacy) else None
         if not path:
@@ -125,7 +119,6 @@ class Api:
             with open(path, "r", encoding="utf-8") as f:
                 saved = json.load(f)
             self.cfg.update({k: saved[k] for k in DEFAULTS if k in saved})
-            # 旧版分别保存了当前行/上下行字体，统一成一个字体
             if "font_family" not in saved:
                 legacy_font = saved.get("cur_font_family") or saved.get("other_font_family")
                 if legacy_font:
@@ -148,7 +141,6 @@ class Api:
         self._save_config()
         return "ok"
 
-    # ---------- 状态聚合 ----------
     def get_state(self):
         self._check_worker()
         snap = self._read_state()
@@ -161,7 +153,6 @@ class Api:
         return json.dumps(out, ensure_ascii=False)
 
     def _read_state(self):
-        """读子进程写的 state.json；读不到则返回上次快照兜底。"""
         try:
             with open(self.state_path, "r", encoding="utf-8") as f:
                 snap = json.load(f)
@@ -171,7 +162,6 @@ class Api:
             return dict(self._last_state)
 
     def _check_worker(self):
-        """搭在 JS 桥调用上的 worker 健康检查（后台线程会被 webview 消息循环饿 GIL）。"""
         now = time.time()
         if now - self._last_worker_check < 1.0:
             return
@@ -195,7 +185,6 @@ class Api:
         return json.dumps(SKINS, ensure_ascii=False)
 
     def get_fonts(self):
-        """返回系统已安装字体族列表（控制台下拉框用）。"""
         try:
             return json.dumps(list_installed_fonts(), ensure_ascii=False)
         except Exception:
@@ -211,18 +200,11 @@ class Api:
         self._save_config()
         return "ok"
 
-    # —— 字体（全窗口共用） ——
     def set_font(self, v): return self._set("font_family", v)
-
-    # —— 当前行 ——
     def set_cur_color(self, v): return self._set("cur_color", v)
     def set_cur_size(self, v): return self._set("cur_size", max(16, min(160, int(v))))
-
-    # —— 上下行 ——
     def set_other_color(self, v): return self._set("other_color", v)
     def set_other_size(self, v): return self._set("other_size", max(12, min(96, int(v))))
-
-    # —— 布局 ——
     def set_align(self, a):
         if a in ("left", "center", "right"): return self._set("align", a)
         return "ok"
@@ -238,31 +220,22 @@ class Api:
         if re.match(r'^#[0-9a-fA-F]{6}$', v):
             return self._set("bg_color", v)
         return "ok"
-
     def set_bg_mode(self, mode):
-        """green=绿幕抠像；transparent=窗口本身镂空（免绿幕）。切换逻辑由 overlay.html JS 读 config.json 处理。"""
         mode = "transparent" if mode == "transparent" else "green"
         return self._set("bg_mode", mode)
-
     def set_max_chars(self, v):
-        """单行最大字数：0=不限制；超出自动折行，仅影响显示不影响时间。"""
         return self._set("max_chars", max(0, min(80, int(v))))
-
+    def set_click_through(self, on):
+        return self._set("click_through", bool(on))
     def set_overlay_size(self, w, h):
-        """浮窗尺寸由 overlay 进程自己管，主进程不再处理。保留空方法兼容旧 JS 桥。"""
         return "ok"
 
-    # —— 歌词窗口开关（由控制台控制，bat 只启动控制台）——
     def start_overlay(self):
-        """用独立子进程跑歌词浮窗，这样 exe 名不同，直播伴侣能分别捕获两个窗口。"""
         if self._overlay_proc is not None and self._overlay_proc.poll() is None:
             return "ok"
         try:
             if IS_FROZEN:
                 exe = sys.executable
-                # 打包后主 exe 可能被命名为 DouyinLiveSing-Kugou-Overlay.exe（专门用于浮窗）
-                # 先尝试同目录下的 Overlay 副本；没有就用当前 exe + --overlay
-                # 不管哪个 exe，都必须传 --overlay 参数，否则会走默认 main() 开控制台！
                 overlay_exe = exe.replace('.exe', '-Overlay.exe')
                 target = overlay_exe if os.path.exists(overlay_exe) else exe
                 args = [target, '--overlay', str(os.getpid())]
@@ -301,13 +274,11 @@ class Api:
             self._overlay_errf = None
         return "ok"
 
-    # —— 歌词管理 ——
     def refresh_lyrics(self):
         self._send_cmd({"action": "refresh"})
         return "ok"
 
     def import_lrc(self):
-        """打开文件对话框，手动导入 LRC 歌词（兜底）。"""
         if not self._console_window:
             return "no window"
         import webview
@@ -327,9 +298,7 @@ class Api:
         except Exception as e:
             return f"error:{e}"
 
-    # ---------- 子进程管理 ----------
     def _send_cmd(self, cmd):
-        """给子进程下发命令（写 cmd.json，原子写）。"""
         try:
             tmp = self.cmd_path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
@@ -344,7 +313,6 @@ class Api:
             try:
                 errf = open(WORKER_LOG, "ab")
                 if IS_FROZEN:
-                    # 打包后没有独立解释器，复用当前 exe 以 --worker 模式启动采集子进程
                     args = [sys.executable, "--worker", str(os.getpid())]
                 else:
                     args = [sys.executable, os.path.join(BUNDLE_DIR, "state_worker.py"),
@@ -368,7 +336,6 @@ class Api:
             self._worker = None
 
     def _watchdog(self):
-        """监控 state.json 新鲜度与子进程存活；卡死则杀进程重启。"""
         while True:
             time.sleep(1.0)
             need_restart = False
@@ -381,7 +348,7 @@ class Api:
                     if time.time() - os.path.getmtime(self.state_path) > self.STALE_TIMEOUT:
                         need_restart = True
                 except OSError:
-                    pass  # state.json 尚未生成，给子进程启动时间
+                    pass
             if need_restart:
                 print(f"[watchdog] respawn needed (worker={'None' if w is None else w.poll()})", flush=True)
                 self._spawn_worker()
@@ -393,7 +360,6 @@ def main():
     api = Api()
     console_url = Path(os.path.join(PUBLIC_DIR, "console.html")).as_uri()
 
-    # 只创建控制台；歌词浮窗由控制台的“开启歌词窗口”按钮创建
     console = webview.create_window(
         "抖音直播伴侣-个性化歌唱（酷狗版）", console_url,
         width=460, height=780, x=30, y=30,
@@ -402,7 +368,6 @@ def main():
     api._console_window = console
 
     def _on_console_closing():
-        # 放到后台线程销毁浮窗，避免在窗体关闭回调里同线程操作导致销毁失败残留
         threading.Thread(target=api.stop_overlay, daemon=True).start()
 
     console.events.closing += _on_console_closing
@@ -410,17 +375,19 @@ def main():
 
 
 class OverlayApi:
-    """独立浮窗进程的 JS ↔ Python 桥：只读 state.json + config.json，自己负责 resize。"""
-
     def __init__(self):
-        self._window = None  # 由 run_overlay 注入
+        self._window = None
+        self._last_w = 900  # 未指定宽度时沿用上次宽度（窗口不可手动缩放）
+        self._last_h = 300
+        self._ct_applied = None  # 当前已应用的鼠标模式（None=尚未确定）
 
     def get_state(self):
-        """返回 config + state 合并后的 JSON（与主进程 get_state 格式一致）。"""
         out = {}
+        cfg_ok = False
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 out.update(json.load(f))
+            cfg_ok = True
         except Exception:
             out.update(DEFAULTS)
         try:
@@ -428,44 +395,140 @@ class OverlayApi:
                 out.update(json.load(f))
         except Exception:
             pass
+        # 控制台切换鼠标模式后，这里轮询到配置变化就在 UI 线程重新应用
+        if cfg_ok:
+            try:
+                ct = bool(out.get("click_through"))
+                if self._ct_applied is None:
+                    self._ct_applied = ct
+                elif ct != self._ct_applied:
+                    self._ct_applied = ct
+                    self._switch_mode(ct)
+            except Exception:
+                pass
         out["overlay_open"] = True
         out["version"] = VERSION
         return json.dumps(out, ensure_ascii=False)
 
+    def _switch_mode(self, click_through):
+        try:
+            from System import Action
+            self._window.native.BeginInvoke(
+                Action(lambda: self._do_switch_mode(click_through)))
+        except Exception:
+            pass
+
+    def _do_switch_mode(self, click_through):
+        try:
+            _apply_overlay_mode(self._window, click_through)
+            # 切换 TransparencyKey 会重建窗口句柄，需要重新 Show 一次
+            self._window.native.Show()
+            # 重建句柄后尺寸可能回到默认值，恢复成歌词页算好的大小，
+            # 否则窗口会变矮、下面几行歌词被裁掉
+            self._window.resize(self._last_w, self._last_h)
+        except Exception:
+            import sys as _sys, traceback
+            traceback.print_exc(file=_sys.stderr)
+
     def set_overlay_size(self, w, h):
-        """浮窗尺寸自适应（JS 从歌词行数推导出后调自身大小）。"""
         try:
             h = max(50, min(1200, int(round(float(h)))))
+            if w:
+                self._last_w = max(120, min(2000, int(round(float(w)))))
+            self._last_h = h
             if self._window is None:
                 return "ok"
-            cw = self._window.width
-            if w:
-                cw = max(120, min(2000, int(round(float(w)))))
-            self._window.resize(cw, h)
+            self._window.resize(self._last_w, h)
         except Exception:
             pass
         return "ok"
 
 
+# ========= 无边框浮窗：透明 + 鼠标模式 =========
+# pywebview 的 transparent=True 只把 WebView2 背景设为透明，
+# WinForms 窗体自身的 BackColor 仍是默认的「控件灰」，透明区域就透出灰色。
+#
+# 两种鼠标模式对应两种透明实现：
+#   · 移动模式（click_through=False）：DWM 玻璃透明
+#       窗体 BackColor=Black + DwmExtendFrameIntoClientArea(-1)。
+#       窗口不是分层窗口，透明区域仍能接收鼠标，浮窗任意位置都能拖动。
+#   · 穿透模式（click_through=True）：WinForms TransparencyKey 抠色
+#       透明区域鼠标穿透，点击会落到下方窗口，浮窗不遮挡操作（此模式不能拖动）。
+#
+# 模式可运行时切换：OverlayApi 轮询配置发现变化后，在 UI 线程重新应用。
+
+class _MARGINS(ctypes.Structure):
+    _fields_ = [("cxLeftWidth", ctypes.c_int), ("cxRightWidth", ctypes.c_int),
+                ("cyTopHeight", ctypes.c_int), ("cyBottomHeight", ctypes.c_int)]
+
+
+def _find_webview(parent):
+    try:
+        for c in parent.Controls:
+            try: tname = c.GetType().FullName
+            except Exception: tname = ''
+            if tname == 'Microsoft.Web.WebView2.WinForms.WebView2':
+                return c
+            found = _find_webview(c)
+            if found:
+                return found
+    except Exception:
+        pass
+    return None
+
+
+def _apply_overlay_mode(win, click_through):
+    """在 UI 线程设置浮窗的透明/鼠标模式（不负责 Show）。"""
+    import clr  # noqa: F401  (确保 .NET 运行时已加载)
+    import System.Windows.Forms as WinForms
+    from System.Drawing import Color
+
+    form = win.native
+    if form is None:
+        return False
+    form.SetStyle(WinForms.ControlStyles.SupportsTransparentBackColor, True)
+    if click_through:
+        # 抠色透明：透明区域鼠标穿透
+        form.TransparencyKey = Color.Black
+        form.BackColor = Color.Black
+    else:
+        # DWM 玻璃透明：窗口可正常接收鼠标拖动
+        form.TransparencyKey = Color.Empty
+        form.BackColor = Color.Black
+        margins = _MARGINS(-1, -1, -1, -1)
+        ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(
+            form.Handle.ToInt32(), ctypes.byref(margins))
+
+    wv = _find_webview(form)
+    if wv is not None:
+        wv.DefaultBackgroundColor = Color.Transparent
+    return True
+
+
+def _enable_true_transparency(win, click_through=False):
+    def _apply():
+        try:
+            _apply_overlay_mode(win, click_through)
+        except Exception:
+            import sys as _sys, traceback
+            traceback.print_exc(file=_sys.stderr)
+
+    # before_show 在窗体第一次 Show 之前触发，此时原生窗口已创建
+    win.events.before_show += _apply
+
+
 def run_overlay(parent_pid=None):
-    """
-    独立浮窗进程入口。
-    - 创建无边框透明置顶窗口
-    - 父进程 PID 存在时周期性检测，父进程退出则自杀（防止控制台关了浮窗残留）
-    """
     import webview
     import faulthandler
 
-    # 把 native crash 也打到 overlay.err.log 里
     _err_path = WORKER_LOG.replace('worker.err.log', 'overlay.err.log')
     try:
         _errf = open(_err_path, 'a', encoding='utf-8')
         faulthandler.enable(_errf, all_threads=True)
-        faulthandler.signal_num = 0  # 不注册信号处理器（Windows 不支持）
+        faulthandler.signal_num = 0
     except Exception:
         pass
 
-    # 父进程存活检测（每 2 秒查一次，用 Windows API）
     def _parent_guard():
         if not parent_pid:
             return
@@ -473,33 +536,43 @@ def run_overlay(parent_pid=None):
         kernel32 = ctypes.windll.kernel32
         while True:
             time.sleep(2.0)
-            h = kernel32.OpenProcess(0x0400, False, ppid)  # PROCESS_QUERY_INFORMATION（查询退出码必需）
+            h = kernel32.OpenProcess(0x0400, False, ppid)
             if not h:
                 break
             code = ctypes.c_ulong()
             kernel32.GetExitCodeProcess(h, ctypes.byref(code))
             kernel32.CloseHandle(h)
-            if code.value != 259:  # STILL_ACTIVE
+            if code.value != 259:
                 break
         os._exit(0)
 
     threading.Thread(target=_parent_guard, daemon=True).start()
 
+    click_through = False
+    try:
+        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+            click_through = bool(json.load(f).get("click_through"))
+    except Exception:
+        click_through = bool(DEFAULTS.get("click_through"))
+
     api = OverlayApi()
+    api._ct_applied = click_through
     url = Path(os.path.join(PUBLIC_DIR, "overlay.html")).as_uri()
 
     win = webview.create_window(
         "个性化歌唱 · 歌词浮窗", url,
-        width=1024, height=320, x=80, y=380,
+        width=900, height=300, x=80, y=380,
         frameless=True, transparent=True, easy_drag=True,
-        resizable=True, on_top=True, js_api=api,
+        resizable=False, on_top=True, js_api=api,
     )
     api._window = win
+
+    _enable_true_transparency(win, click_through)
+
     webview.start()
 
 
 def run_worker():
-    """采集子进程入口（开发模式与打包模式共用）。"""
     from state_worker import main as worker_main
     worker_main()
 

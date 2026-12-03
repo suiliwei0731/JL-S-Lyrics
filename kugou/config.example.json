@@ -14,5 +14,6 @@
   "offset_ms": 0,
   "bg_color": "#00ff00",
   "bg_mode": "green",
-  "max_chars": 10
+  "max_chars": 10,
+  "click_through": false
 }

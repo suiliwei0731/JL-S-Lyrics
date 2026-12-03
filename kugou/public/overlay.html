@@ -23,6 +23,8 @@
     --speed: 0.45s;
     --align: left;
     --tri-size: 26px;
+    --pad-top: 18px;      /* 顶部固定预留的空白区 */
+    --pad-bottom: 10px;
     text-align: var(--align);
   }
   #stage[data-align="center"] { text-align: center; }
@@ -30,7 +32,7 @@
 
   .list {
     position: absolute;
-    left: 0; right: 0; top: 0;
+    left: 0; right: 0; top: var(--pad-top);
     padding: 0 40px;
     transition: transform var(--speed) cubic-bezier(.22,.61,.36,1);
     will-change: transform;
@@ -86,6 +88,20 @@
   .line.other.far  { opacity: 0.45; }
   .line.other.farther { opacity: 0.2; }
   .line.hidden { display: none; }
+  /* 超出可见行范围：保留布局占位（滚动位移不跳），但不绘制。
+     可见行数完全由「行数配置」决定，不再依赖窗口高度裁剪。 */
+  .line.off { visibility: hidden; }
+
+  /* 隐藏测量盒：用真实字体/宽度量出目标行的实际高度（含折行与箭头占位），
+     避免估算折行数导致窗口偏矮、下面几行被裁掉。 */
+  .measure-box {
+    position: absolute;
+    left: 0; top: 0;
+    visibility: hidden;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .measure-box .line { transition: none !important; }
 
   /* KTV 逐字扫光：所有行的 .fill 默认隐藏，仅 KTV 皮肤下的当前行才显示，避免残留导致每行文字重复 */
   .line .fill {
@@ -122,14 +138,12 @@
       div.dataset.index = i;
       const row = document.createElement('span');
       row.className = 'row';
-      // 三角：内联在 row 里，只在 current 行显示
       const tri = document.createElement('span');
-      tri.className = 'tri'; tri.textContent = '▶';
+      tri.className = 'tri'; tri.textContent = '\u25B6';
       row.appendChild(tri);
       const text = document.createElement('span');
       text.className = 'text'; text.textContent = ln.text;
       row.appendChild(text);
-      // KTV 填充层
       const fill = document.createElement('div');
       fill.className = 'fill';
       const fillText = document.createElement('span');
@@ -145,7 +159,7 @@
     stage.className = 'skin-' + s.skin;
     stage.dataset.align = s.align;
     stage.classList.toggle('hide-tri', !s.triangle);
-    stage.style.setProperty('--font', `"${s.font_family}", "${s.font_family}", sans-serif`);
+    stage.style.setProperty('--font', '"' + s.font_family + '", "' + s.font_family + '", sans-serif');
     stage.style.setProperty('--cur-color', s.cur_color);
     stage.style.setProperty('--cur-size', s.cur_size + 'px');
     stage.style.setProperty('--other-color', s.other_color);
@@ -153,11 +167,9 @@
     stage.style.setProperty('--line-gap', s.line_gap + 'px');
     stage.style.setProperty('--speed', s.scroll_speed + 's');
     stage.style.setProperty('--tri-size', (s.tri_size || 26) + 'px');
-    // 单行最大字数（0=不限制）；KTV 皮肤下不折行以免扫光层错位
     const maxChars = Number(s.max_chars) || 0;
     stage.style.setProperty('--max-chars', maxChars);
     stage.classList.toggle('wrap', maxChars > 0 && s.skin !== 'karaoke');
-    // 背景模式：green=绿幕抠像；transparent=窗口本身镂空（桌面透出，免绿幕）
     const transparent = s.bg_mode === 'transparent';
     const bg = transparent ? 'transparent' : (s.bg_color || '#00ff00');
     document.documentElement.style.background = bg;
@@ -177,25 +189,24 @@
     return idx;
   }
 
-  // prev：已播放完保留的上方行数；next：下方预备显示的行数。所有行都保留在布局中，
-  // 视口外的行靠窗口裁剪隐藏——这样位移时才能连续滚动动画，而不是瞬间跳行。
   function updateClasses(idx, prev, next) {
     const children = list.children;
+    const start = idx - prev;
+    const end = idx + next;
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
-      el.classList.remove('current', 'other', 'near', 'far', 'farther', 'hidden');
+      el.classList.remove('current', 'other', 'near', 'far', 'farther', 'off');
+      // 只有「已播 prev 行 ~ 预备 next 行」参与绘制，其余行隐藏但保留布局占位
+      const visible = i >= start && i <= end;
+      if (!visible) el.classList.add('off');
       if (i === idx) {
         el.classList.add('current');
-      } else if ((i < idx && idx - i <= prev) || (i > idx && i - idx <= next)) {
-        el.classList.add('other', 'near');
       } else {
         el.classList.add('other');
       }
     }
   }
 
-  // 真正滚动：把“第一个可见行”对齐到窗口顶部；切换发生在真实时刻，
-  // scroll_speed 只作为本次位移/字号变化的动画时长（不做提前切换）。
   let lastScrollY = null;
   function applyScroll(idx, prev) {
     const children = list.children;
@@ -208,51 +219,165 @@
     list.style.transform = 'translateY(' + y + 'px)';
   }
 
-  // 三角已内联到每行 row 里，由 CSS .line.current .tri + #stage.hide-tri 控制显示与对齐，
-  // 不再需要独立定位。保留空函数体供 render 调用点兼容。
-  function placeTriangle(idx) {
-  }
+  function placeTriangle(idx) {}
 
-  // 窗口尺寸：高度=可见行实际高度；设了单行最大字数时，宽度按字数预算收窄
-  let lastWinH = 0, lastWinW = 0;
-  function fitSize(s, idx, prev, next) {
-    if (idx < 0) return;
-    const children = list.children;
-    if (!children.length) return;
-    const first = children[Math.max(0, idx - prev)];
-    const last = children[Math.min(children.length - 1, idx + next)];
-    if (!first || !last) return;
-    const a = first.getBoundingClientRect();
-    const b = last.getBoundingClientRect();
-    const gap = parseFloat(getComputedStyle(stage).getPropertyValue('--line-gap')) || 0;
-    let h = Math.ceil(b.bottom - a.top + gap / 2 + 1);  // 到“下一行顶部”为止，避免底部露出半行
-    h = Math.max(50, Math.min(1200, h));
+  /* ==========================================================
+   * 窗口尺寸 = 可见行的实际高度 + 顶部/底部留白
+   * 可见行 = idx-prev ~ idx+next，只由行数配置决定。
+   *
+   * 高度不再用「字符数 ÷ 单行字数」估算折行（估少了会把下面几行
+   * 裁掉，表现就是下一次歌词有时不显示），而是在隐藏测量盒里用
+   * 真实字体、真实宽度、真实箭头占位重建这几行，直接量实际高度。
+   * ========================================================== */
+  const PAD_TOP = 18;         // 顶部预留空白
+  const PAD_BOTTOM = 10;
+  const SIZE_SLACK = 2;       // 像素余量，避免亚像素舍入裁边
 
+  function computeWidth(s) {
     const maxChars = Number(s.max_chars) || 0;
-    let w = 0;
     if (maxChars > 0 && s.skin !== 'karaoke') {
       const em = Number(s.cur_size) || 64;
-      w = Math.ceil((maxChars + 1.2) * em + 88);  // 字数预算 + 箭头/内边距
-      w = Math.max(120, Math.min(2000, w));
+      return Math.max(120, Math.min(2000, Math.ceil((maxChars + 1.2) * em + 88)));
+    }
+    return 0;  // 0 = 保持当前宽度
+  }
+
+  function visibleRange(total, idx, prev, next, extraTop) {
+    return {
+      start: Math.max(0, idx - prev - (extraTop ? 1 : 0)),
+      end: Math.min(total - 1, idx + next),
+    };
+  }
+
+  // 在隐藏盒里按目标样式（current/other）重建可见行，量出它们首尾占用的高度
+  function measureSpan(s, idx, prev, next, winWidth, extraTop) {
+    const lines = s.lines || [];
+    const children = list.children;
+    if (!lines.length || !children.length) return 0;
+    const { start, end } = visibleRange(lines.length, idx, prev, next, extraTop);
+    if (start > end) return 0;
+    const contentW = Math.max(40, winWidth - 80);  // 减去 .list 左右各 40px
+    const box = document.createElement('div');
+    box.className = 'measure-box';
+    box.style.width = contentW + 'px';
+    for (let i = start; i <= end; i++) {
+      const src = children[i];
+      if (!src) continue;
+      const c = src.cloneNode(true);
+      c.classList.remove('off', 'current', 'other', 'near', 'far', 'farther');
+      c.classList.add(i === idx ? 'current' : 'other');
+      box.appendChild(c);
+    }
+    stage.appendChild(box);
+    let span = 0;
+    if (box.children.length) {
+      const first = box.children[0];
+      const last = box.children[box.children.length - 1];
+      span = (last.offsetTop + last.offsetHeight) - first.offsetTop;
+    }
+    stage.removeChild(box);
+    return span;
+  }
+
+  // 过渡结束后再量一次真实 DOM（兜底：字体回退/渲染差异导致测量盒偏小）
+  function measureLiveSpan(idx, prev, next) {
+    const children = list.children;
+    if (!children.length) return 0;
+    const { start, end } = visibleRange(children.length, idx, prev, next);
+    if (start > end) return 0;
+    const a = children[start].getBoundingClientRect();
+    const b = children[end].getBoundingClientRect();
+    return b.bottom - a.top;
+  }
+
+  function heightForSpan(span) {
+    return Math.max(50, Math.min(1200, Math.ceil(PAD_TOP + PAD_BOTTOM + span + SIZE_SLACK)));
+  }
+
+  let lastWinH = 0, lastSizeAt = 0;
+  let lastReqW = -1, widthSettleUntil = 0;
+  const WIDTH_SETTLE_MS = 260;
+
+  function fitSize(s, idx, prev, next) {
+    if (!s.lines || !s.lines.length) return;
+    const now = performance.now();
+    const targetW = computeWidth(s);
+
+    // 宽度优先：先只应用宽度，等它真正生效后，再按「实际可用宽度」量高度。
+    // 若直接按目标宽度估算高度，一旦实际窗口更窄，真实折行会更多，
+    // 下面几行就会被窗口底边裁掉（表现是偶尔不显示）。
+    if (targetW > 0 && targetW !== lastReqW) {
+      lastReqW = targetW;
+      fitSig = '';
+      widthSettleUntil = now + WIDTH_SETTLE_MS;
+      // 先用目标宽度给一个过渡高度，避免等宽度生效的这一小段时间里底部被裁
+      const interimSpan = measureSpan(s, idx, prev, next, targetW, true);
+      const keepH = interimSpan
+        ? heightForSpan(interimSpan)
+        : Math.max(50, Math.round(window.innerHeight || 140));
+      lastWinH = keepH;
+      lastSizeAt = now;
+      pywebview.api.set_overlay_size(targetW, keepH);
+      return;
+    }
+    if (now < widthSettleUntil) {
+      fitSig = '';                  // 宽度生效后允许再排一次
+      return;
     }
 
-    if (Math.abs(h - lastWinH) >= 2 || (w > 0 && Math.abs(w - lastWinW) >= 2)) {
+    const winW = window.innerWidth || (targetW > 0 ? targetW : 900);
+    // extraTop：切换当前行时整段歌词要向上滚动一行，
+    // 滚出窗口上方的那一行在动画期间仍占着位置，下面几行因此被顶到窗口外。
+    // 高度把这一行也算进来，滚动全程都在窗口内，动画结束多余的空白是透明的。
+    const span = measureSpan(s, idx, prev, next, winW, true);
+    if (!span) return;
+    const h = heightForSpan(span);
+    // 窗口被外部改过尺寸（切换模式/DPI 变化）时兜底纠正，最多 0.8s 一次
+    const drift = Math.abs(window.innerHeight - h) > 3;
+    if (h === lastWinH && !(drift && now - lastSizeAt > 800)) return;
+    lastWinH = h;
+    lastSizeAt = now;
+    pywebview.api.set_overlay_size(0, h);
+  }
+
+  function verifySize(s, idx, prev, next) {
+    if (!s.lines || !s.lines.length) return;
+    const span = measureLiveSpan(idx, prev, next);
+    if (!span) return;
+    const h = heightForSpan(span);
+    // 只在真实内容比窗口更高时补救，不主动缩小，避免来回抖动
+    if (h > lastWinH + 1 && h > window.innerHeight + 1) {
       lastWinH = h;
-      if (w > 0) lastWinW = w;
-      pywebview.api.set_overlay_size(w, h);
+      lastSizeAt = performance.now();
+      pywebview.api.set_overlay_size(0, h);
     }
   }
 
-  let fitTimer = null, fitSig = '';
+  let fitTimer = null, fitSig = '', verifyTimer = null, verifyTimer2 = null;
   function scheduleFit(s, idx, prev, next) {
-    const sig = [idx, prev, next, s.cur_size, s.other_size, s.line_gap,
+    const sig = [idx, prev, next, s.cur_size, s.other_size, s.line_gap, s.tri_size,
                  s.font_family, s.max_chars, s.skin].join('|');
     if (sig === fitSig) return;
     fitSig = sig;
     if (fitTimer) clearTimeout(fitTimer);
-    // 等字号变化过渡（时长=scroll_speed）结束后再测量，避免量到动画中间态
-    const delay = Math.max(420, (Number(s.scroll_speed) || 0) * 1000 + 120);
-    fitTimer = setTimeout(() => fitSize(s, idx, prev, next), delay);
+    // 用目标样式量高度，不必等字号过渡结束
+    fitTimer = setTimeout(() => fitSize(s, idx, prev, next), 60);
+    if (verifyTimer) clearTimeout(verifyTimer);
+    if (verifyTimer2) clearTimeout(verifyTimer2);
+    // 早期一次快速校验：冷启动时字体可能还没生效，测量会偏矮，
+    // 不补这一下会有一段时间下面几行露不出来
+    verifyTimer2 = setTimeout(() => verifySize(s, idx, prev, next), 260);
+    // 过渡完成后再校验一次，防止字体/渲染差异把下面几行裁掉
+    const delay = Math.max(150, (Number(s.scroll_speed) || 0) * 1000 + 120);
+    verifyTimer = setTimeout(() => verifySize(s, idx, prev, next), delay);
+  }
+
+  // 字体真正就绪后重排一次，避免首次测量用到回退字体导致高度偏矮
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      fitSig = '';
+      if (stateCache) render(stateCache);
+    });
   }
 
   function updateKaraoke(idx, s, pos) {
@@ -267,7 +392,6 @@
     fill.style.width = prog + '%';
   }
 
-  // state.json 每 0.3s 才写一次，用快照时间戳补上这段滞后（超过 2s 视为数据过期，不再外推）
   function livePos(s) {
     let p = s.position_ms || 0;
     if (s.playing && s.ts) {
@@ -291,27 +415,30 @@
     div.innerHTML = html;
     list.appendChild(div);
     list.style.transform = 'translateY(0)';
+    if (lastWinH !== 140) {
+      lastWinH = 140;
+      pywebview.api.set_overlay_size(0, 140);
+    }
   }
   function render(s) {
     stateCache = s;
     applyVars(s);
-    // 切歌后歌词行变化 → 重建 DOM（并重置位移，避免从旧位置滑过来）
     const sig = linesSig(s.lines || []);
     if (sig !== lastSig) {
       lastSig = sig; built = false; lastIdx = -999; lastPrev = -1; lastNext = -1;
       lastScrollY = null;
+      fitSig = '';
       list.style.transition = 'none';
       list.style.transform = 'translateY(0)';
       requestAnimationFrame(() => { list.style.transition = ''; });
     }
-    // 无歌词时显示提示
     if (!s.lines || s.lines.length === 0) {
       let msg = '';
       if (!s.connected) msg = '未检测到酷狗音乐，请打开酷狗并播放歌曲';
-      else if (s.lyric_status === 'searching') msg = '正在搜索歌词…';
+      else if (s.lyric_status === 'searching') msg = '正在搜索歌词...';
       else if (s.lyric_status === 'none') msg = (s.lyric_error || '暂无歌词') +
         '<br><span style="font-size:0.45em;opacity:0.7">可在控制台手动导入 LRC</span>';
-      else msg = '等待播放…';
+      else msg = '等待播放...';
       showHint(msg);
       placeTriangle(-1);
       return;
@@ -333,15 +460,36 @@
     scheduleFit(s, idx, prev, next);
   }
 
+  // 轮询避免重入：上一次 get_state 未返回时跳过本轮，
+  // 否则响应乱序会让歌词位置偶尔回跳、下面几行闪现又消失。
+  let loopBusy = false;
   async function loop() {
+    if (loopBusy) return;
+    loopBusy = true;
     try {
       const raw = await pywebview.api.get_state();
       render(JSON.parse(raw));
-    } catch (e) {}
+    } catch (e) {
+    } finally {
+      loopBusy = false;
+    }
   }
   setInterval(loop, 100);
   loop();
-  window.addEventListener('resize', () => placeTriangle(lastIdx));
+  let lastResizeFix = 0;
+  window.addEventListener('resize', () => {
+    placeTriangle(lastIdx);
+    // 窗口被外部改了尺寸（切换鼠标模式 / 跨屏 DPI 变化）后，视口高度会和
+    // 上次算出的不一致，主动重排一次，否则下面几行会一直露不出来。
+    const now = performance.now();
+    if (now - lastResizeFix < 400) return;
+    lastResizeFix = now;
+    if (!stateCache || lastIdx < 0) return;
+    if (Math.abs(window.innerHeight - lastWinH) <= 3) return;
+    lastSizeAt = 0;          // 强制走一次尺寸纠正
+    fitSig = '';
+    fitSize(stateCache, lastIdx, Math.max(0, lastPrev), Math.max(0, lastNext));
+  });
 </script>
 </body>
 </html>

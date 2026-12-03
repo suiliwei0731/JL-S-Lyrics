@@ -84,6 +84,11 @@
     </div>
     <div class="row"><label>背景色</label><input type="color" id="bgColor" value="#00ff00"><span class="sub">仅绿幕模式生效</span></div>
     <div class="sub">透明=窗口本身镂空，免抠像；能否被直播伴侣捕获为透明，取决于其窗口捕获是否支持</div>
+    <div class="row"><label>鼠标模式</label>
+      <button data-ct="0" class="ct-btn active">移动</button>
+      <button data-ct="1" class="ct-btn">穿透</button>
+    </div>
+    <div class="sub">移动：按住浮窗任意位置可拖动；穿透：点击穿透到下方窗口，浮窗不遮挡操作（穿透时不能拖动）</div>
   </div>
 
   <div class="group">
@@ -99,7 +104,7 @@
       <button id="reloadLyricBtn">重新搜索歌词</button>
       <button id="importLrcBtn">手动导入 LRC</button>
     </div>
-    <div class="hint" id="lyricHint">拖动浮窗边缘可缩放显示区域；酷狗窗口请勿最小化到托盘。</div>
+    <div class="hint" id="lyricHint">移动模式可按住浮窗拖动；穿透模式点击穿透到下方窗口；酷狗窗口请勿最小化到托盘。</div>
   </div>
 
 <script>
@@ -187,6 +192,9 @@
       const bgMode = s.bg_mode || 'green';
       document.querySelectorAll('.bgmode-btn').forEach(b =>
         b.classList.toggle('active', b.dataset.bgmode === bgMode));
+      const clickThrough = !!s.click_through;
+      document.querySelectorAll('.ct-btn').forEach(b =>
+        b.classList.toggle('active', (+b.dataset.ct === 1) === clickThrough));
       // 酷狗状态
       const cs = document.getElementById('connState');
       cs.textContent = s.connected ? '已连接' : '未连接';
@@ -207,7 +215,7 @@
       if (document.activeElement !== numEl) numEl.value = off;
       document.getElementById('offsetMsVal').textContent = (off > 0 ? '+' : '') + off + 'ms';
       document.getElementById('lyricHint').textContent =
-        s.lyric_error || '可按住浮窗拖动位置；高度随行数自动适应；酷狗窗口请勿最小化到托盘。';
+        s.lyric_error || '移动模式可按住浮窗拖动；穿透模式点击穿透到下方窗口；酷狗窗口请勿最小化到托盘。';
       document.getElementById('triBtn').classList.toggle('active', s.triangle);
       document.getElementById('triBtn').textContent = s.triangle ? '显示' : '隐藏';
       document.getElementById('triSize').value = s.tri_size || 26;
@@ -308,6 +316,7 @@
     document.querySelectorAll('.next-btn').forEach(b => b.onclick = () => pywebview.api.set_next_rows(b.dataset.next));
     document.getElementById('bgColor').oninput = e => pywebview.api.set_bg_color(e.target.value);
     document.querySelectorAll('.bgmode-btn').forEach(b => b.onclick = () => pywebview.api.set_bg_mode(b.dataset.bgmode));
+    document.querySelectorAll('.ct-btn').forEach(b => b.onclick = () => pywebview.api.set_click_through(+b.dataset.ct === 1));
   }
 
   loadSkins();
