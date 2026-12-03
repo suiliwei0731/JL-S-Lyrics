@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>抖音直播伴侣-个性化歌唱（酷狗版）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft YaHei", sans-serif; background: #1e1e24; color: #e6e6e6; padding: 14px; }
+  h3 { margin: 0 0 8px; font-size: 13px; color: #8ad; letter-spacing: 1px; }
+  .group { background: #272730; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 7px 0; flex-wrap: wrap; }
+  label { font-size: 12px; color: #aaa; min-width: 68px; }
+  button { background: #3a3a48; color: #eee; border: 1px solid #4a4a58; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 12px; }
+  button:hover { background: #48485a; }
+  button.active { background: #2d6cdf; border-color: #2d6cdf; }
+  input[type=range] { flex: 1; }
+  input[type=color] { width: 36px; height: 24px; border: none; background: none; cursor: pointer; padding: 0; }
+  select { background: #33333d; color: #eee; border: 1px solid #4a4a58; border-radius: 5px; padding: 4px 6px; font-size: 12px; }
+  input[type=number] { width: 68px; background: #33333d; color: #eee; border: 1px solid #4a4a58; border-radius: 5px; padding: 4px 6px; font-size: 12px; }
+  .val { font-size: 11px; color: #8ad; min-width: 40px; text-align: right; }
+  .skins { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .skin-btn { text-align: left; }
+  .skin-btn small { display: block; color: #999; font-size: 10px; margin-top: 2px; }
+  #status { font-size: 12px; color: #7c7; }
+  .hint { font-size: 11px; color: #888; line-height: 1.6; }
+  .sub { font-size: 11px; color: #777; }
+</style>
+</head>
+<body>
+  <div class="group">
+    <h3>状态</h3>
+    <div class="row"><span id="status">加载中…</span></div>
+    <div class="row"><button id="overlayBtn" style="flex:1;padding:9px 12px">开启歌词窗口</button></div>
+  </div>
+
+  <div class="group">
+    <h3>皮肤预设（一键配色）</h3>
+    <div class="skins" id="skins"></div>
+  </div>
+
+  <div class="group">
+    <h3>当前歌词</h3>
+    <div class="row"><label>字体</label>
+      <select id="curFont"></select>
+      <label>颜色</label><input type="color" id="curColor">
+    </div>
+    <div class="row"><label>字号</label><input type="range" id="curSize" min="24" max="140" value="64"><span class="val" id="curSizeVal">64</span></div>
+  </div>
+
+  <div class="group">
+    <h3>上下歌词</h3>
+    <div class="row"><label>颜色</label><input type="color" id="otherColor"></div>
+    <div class="row"><label>字号</label><input type="range" id="otherSize" min="12" max="80" value="30"><span class="val" id="otherSizeVal">30</span></div>
+  </div>
+
+  <div class="group">
+    <h3>布局与滚动</h3>
+    <div class="row"><label>对齐</label>
+      <button data-align="left" class="align-btn active">左</button>
+      <button data-align="center" class="align-btn">中</button>
+      <button data-align="right" class="align-btn">右</button>
+      <label style="min-width:auto">▶</label><button id="triBtn" class="active">显示</button>
+    </div>
+    <div class="row"><label>行间距</label><input type="range" id="lineGap" min="0" max="50" value="14"><span class="val" id="lineGapVal">14</span></div>
+    <div class="row"><label>已播行数</label>
+      <button data-prev="0" class="prev-btn">0</button>
+      <button data-prev="1" class="prev-btn active">1</button>
+      <button data-prev="2" class="prev-btn">2</button>
+      <button data-prev="3" class="prev-btn">3</button>
+    </div>
+    <div class="row"><label>预备行数</label>
+      <button data-next="0" class="next-btn">0</button>
+      <button data-next="1" class="next-btn active">1</button>
+      <button data-next="2" class="next-btn">2</button>
+      <button data-next="3" class="next-btn">3</button>
+    </div>
+    <div class="row"><label>滚动速度</label><input type="range" id="scrollSpeed" min="10" max="150" value="45"><span class="val" id="scrollSpeedVal">0.45s</span></div>
+    <div class="row"><label>单行字数</label><input type="range" id="maxChars" min="0" max="40" step="1" value="10"><span class="val" id="maxCharsVal">10字</span></div>
+    <div class="sub">超过字数自动折到下一行显示，不改变歌词时间；0=不限制</div>
+    <div class="row"><label>背景模式</label>
+      <button data-bgmode="green" class="bgmode-btn active">绿幕</button>
+      <button data-bgmode="transparent" class="bgmode-btn">透明</button>
+    </div>
+    <div class="row"><label>背景色</label><input type="color" id="bgColor" value="#00ff00"><span class="sub">仅绿幕模式生效</span></div>
+    <div class="sub">透明=窗口本身镂空，免抠像；能否被直播伴侣捕获为透明，取决于其窗口捕获是否支持</div>
+  </div>
+
+  <div class="group">
+    <h3>酷狗状态</h3>
+    <div class="row"><label>连接</label><span id="connState" class="val" style="color:#f88;min-width:auto">检测中…</span></div>
+    <div class="row"><label>歌曲</label><span id="songName" class="val" style="min-width:auto;flex:1;text-align:left;color:#eee">-</span></div>
+    <div class="row"><label>播放</label><span id="playState" class="val" style="min-width:auto">-</span>
+      <span id="lyricState" class="val" style="min-width:auto;color:#7c7">-</span></div>
+    <div class="row"><label>进度</label><span id="posText" class="val" style="min-width:auto;text-align:left;color:#aaf">0:00 / 0:00</span></div>
+    <div class="row"><label>延迟补偿</label><input type="range" id="offsetMs" min="-3000" max="3000" step="10" value="0"><input type="number" id="offsetNum" min="-3000" max="3000" step="10" value="0"><span class="val" id="offsetMsVal">0ms</span></div>
+    <div class="sub">工具时间比酷狗慢就调正：如酷狗 1:03、工具 1:02 → 设为 +1000ms；可拖动或直接输入</div>
+    <div class="row" style="margin-top:8px">
+      <button id="reloadLyricBtn">重新搜索歌词</button>
+      <button id="importLrcBtn">手动导入 LRC</button>
+    </div>
+    <div class="hint" id="lyricHint">拖动浮窗边缘可缩放显示区域；酷狗窗口请勿最小化到托盘。</div>
+  </div>
+
+<script>
+  const FONTS = [
+    ["SimHei", "黑体"],
+    ["Microsoft YaHei", "微软雅黑"],
+    ["KaiTi", "楷体"],
+    ["FangSong", "仿宋"],
+    ["DengXian", "等线"],
+    ["SimSun", "宋体"],
+    ["YouYuan", "幼圆"],
+    ["STXihei", "华文细黑"],
+    ["Arial", "Arial"],
+    ["Impact", "Impact"],
+  ];
+
+  let fontList = FONTS.map(f => f[0]);  // 先兜底，随后用系统字体列表覆盖
+  function fillFonts(selId, val) {
+    const sel = document.getElementById(selId);
+    sel.innerHTML = '';
+    const list = fontList.slice();
+    if (val && !list.includes(val)) list.push(val);
+    list.forEach(v => {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = v;
+      if (v === val) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
+
+  let fontsLoaded = false;
+  async function loadFonts(cur) {
+    if (fontsLoaded) return;
+    try {
+      const list = JSON.parse(await pywebview.api.get_fonts());
+      if (Array.isArray(list) && list.length) fontList = list;
+    } catch (e) {}
+    fontsLoaded = true;
+    fillFonts('curFont', cur);
+  }
+
+  // 用快照时间戳补上 state.json 的写入间隔滞后
+  function livePos(s) {
+    let p = s.position_ms || 0;
+    if (s.playing && s.ts) {
+      const lag = Date.now() / 1000 - s.ts;
+      if (lag > 0 && lag < 2) p += lag * 1000;
+    }
+    // 延迟补偿：直接校正推算出的时间 / 进度
+    return Math.max(0, p + (s.offset_ms || 0));
+  }
+
+  let init = false;
+  async function refreshState() {
+    try {
+      const s = JSON.parse(await pywebview.api.get_state());
+      if (!init) {
+        await loadFonts(s.font_family);
+        init = true;
+      }
+      document.getElementById('status').textContent =
+        (s.playing ? '▶ 播放中' : '⏸ 已暂停') + '  |  ' +
+        Math.round(livePos(s)/1000) + 's / ' + Math.round(s.duration_ms/1000) + 's  |  皮肤: ' + s.skin;
+
+      // 字体（全窗口共用）
+      document.getElementById('curFont').value = s.font_family;
+      // 当前
+      document.getElementById('curColor').value = s.cur_color;
+      document.getElementById('curSize').value = s.cur_size;
+      document.getElementById('curSizeVal').textContent = s.cur_size;
+      // 上下
+      document.getElementById('otherColor').value = s.other_color;
+      document.getElementById('otherSize').value = s.other_size;
+      document.getElementById('otherSizeVal').textContent = s.other_size;
+      // 布局
+      document.getElementById('lineGap').value = s.line_gap;
+      document.getElementById('lineGapVal').textContent = s.line_gap;
+      document.getElementById('scrollSpeed').value = Math.round(s.scroll_speed*100);
+      document.getElementById('scrollSpeedVal').textContent = s.scroll_speed.toFixed(2) + 's';
+      const mc = (s.max_chars === undefined ? 10 : s.max_chars);
+      document.getElementById('maxChars').value = mc;
+      document.getElementById('maxCharsVal').textContent = mc > 0 ? mc + '字' : '不限';
+      document.getElementById('bgColor').value = s.bg_color || '#00ff00';
+      const bgMode = s.bg_mode || 'green';
+      document.querySelectorAll('.bgmode-btn').forEach(b =>
+        b.classList.toggle('active', b.dataset.bgmode === bgMode));
+      // 酷狗状态
+      const cs = document.getElementById('connState');
+      cs.textContent = s.connected ? '已连接' : '未连接';
+      cs.style.color = s.connected ? '#7c7' : '#f88';
+      document.getElementById('songName').textContent =
+        (s.title || '-') + (s.artist ? ' - ' + s.artist : '');
+      document.getElementById('playState').textContent = s.playing ? '▶ 播放中' : '⏸ 暂停';
+      const ls = document.getElementById('lyricState');
+      const lsMap = {idle:'-', searching:'搜索中…', ok:'歌词就绪', none:'无歌词'};
+      ls.textContent = lsMap[s.lyric_status] || s.lyric_status;
+      ls.style.color = s.lyric_status === 'ok' ? '#7c7' : (s.lyric_status === 'none' ? '#f88' : '#fa3');
+      const fmt = ms => { const t = Math.max(0, Math.floor(ms/1000)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); };
+      document.getElementById('posText').textContent = fmt(livePos(s)) + ' / ' + fmt(s.duration_ms);
+      const off = s.offset_ms || 0;
+      const rangEl = document.getElementById('offsetMs');
+      if (document.activeElement !== rangEl) rangEl.value = off;
+      const numEl = document.getElementById('offsetNum');
+      if (document.activeElement !== numEl) numEl.value = off;
+      document.getElementById('offsetMsVal').textContent = (off > 0 ? '+' : '') + off + 'ms';
+      document.getElementById('lyricHint').textContent =
+        s.lyric_error || '可按住浮窗拖动位置；高度随行数自动适应；酷狗窗口请勿最小化到托盘。';
+      document.getElementById('triBtn').classList.toggle('active', s.triangle);
+      document.getElementById('triBtn').textContent = s.triangle ? '显示' : '隐藏';
+      document.querySelectorAll('.align-btn').forEach(b => b.classList.toggle('active', b.dataset.align === s.align));
+      document.querySelectorAll('.prev-btn').forEach(b => b.classList.toggle('active', +b.dataset.prev === s.prev_rows));
+      document.querySelectorAll('.next-btn').forEach(b => b.classList.toggle('active', +b.dataset.next === s.next_rows));
+      document.querySelectorAll('.skin-btn').forEach(b => b.classList.toggle('active', b.dataset.id === s.skin));
+      const overlayOpen = !!s.overlay_open;
+      const ob = document.getElementById('overlayBtn');
+      ob.textContent = overlayOpen ? '关闭歌词窗口' : '开启歌词窗口';
+      ob.classList.toggle('active', overlayOpen);
+    } catch(e) {}
+  }
+
+  async function loadSkins() {
+    try {
+      const skins = JSON.parse(await pywebview.api.get_skins());
+      const box = document.getElementById('skins');
+      skins.forEach(sk => {
+        const b = document.createElement('button');
+        b.className = 'skin-btn'; b.dataset.id = sk.id;
+        b.innerHTML = sk.name + '<small>当前 ' + sk.cur_color + ' / 上下 ' + sk.other_color + '</small>';
+        b.onclick = () => pywebview.api.set_skin(sk.id);
+        box.appendChild(b);
+      });
+    } catch(e) {}
+  }
+
+  function bind() {
+    document.getElementById('curFont').onchange = e => pywebview.api.set_font(e.target.value);
+    document.getElementById('curColor').oninput = e => pywebview.api.set_cur_color(e.target.value);
+    document.getElementById('curSize').oninput = e => { pywebview.api.set_cur_size(e.target.value); document.getElementById('curSizeVal').textContent = e.target.value; };
+    document.getElementById('otherColor').oninput = e => pywebview.api.set_other_color(e.target.value);
+    document.getElementById('otherSize').oninput = e => { pywebview.api.set_other_size(e.target.value); document.getElementById('otherSizeVal').textContent = e.target.value; };
+    document.getElementById('lineGap').oninput = e => { pywebview.api.set_line_gap(e.target.value); document.getElementById('lineGapVal').textContent = e.target.value; };
+    document.getElementById('scrollSpeed').oninput = e => { const v = e.target.value/100; pywebview.api.set_scroll_speed(v); document.getElementById('scrollSpeedVal').textContent = v.toFixed(2)+'s'; };
+    document.getElementById('maxChars').oninput = e => {
+      const v = +e.target.value;
+      document.getElementById('maxCharsVal').textContent = v > 0 ? v + '字' : '不限';
+      pywebview.api.set_max_chars(v);
+    };
+    const offRange = document.getElementById('offsetMs');
+    const offNum = document.getElementById('offsetNum');
+    let offTimer = null;
+    const applyOffset = v => {
+      v = Math.max(-3000, Math.min(3000, Math.round(v) || 0));
+      document.getElementById('offsetMsVal').textContent = (v > 0 ? '+' : '') + v + 'ms';
+      pywebview.api.set_sync_offset(v);
+    };
+    const syncOffsetDom = v => {
+      offRange.value = v;
+      offNum.value = v;
+    };
+    offRange.oninput = e => {
+      const v = +e.target.value;
+      offNum.value = v;
+      applyOffset(v);
+    };
+    offNum.oninput = e => {
+      const raw = e.target.value;
+      if (raw === '' || raw === '-' || isNaN(+raw)) return; // 允许输入中间态
+      const v = Math.max(-3000, Math.min(3000, Math.round(+raw)));
+      offRange.value = v;
+      if (offTimer) clearTimeout(offTimer);
+      offTimer = setTimeout(() => applyOffset(v), 180);
+    };
+    offNum.onchange = e => {
+      if (offTimer) { clearTimeout(offTimer); offTimer = null; }
+      const v = +e.target.value;
+      if (!isNaN(v)) { syncOffsetDom(v); applyOffset(v); }
+    };
+    document.getElementById('overlayBtn').onclick = async () => {
+      try {
+        const s = JSON.parse(await pywebview.api.get_state());
+        if (s.overlay_open) await pywebview.api.stop_overlay();
+        else await pywebview.api.start_overlay();
+      } catch (e) {
+        document.getElementById('status').textContent = '切换失败: ' + e;
+      }
+      setTimeout(refreshState, 200);
+      setTimeout(refreshState, 800);
+    };
+    document.getElementById('reloadLyricBtn').onclick = () => pywebview.api.refresh_lyrics();
+    document.getElementById('importLrcBtn').onclick = async () => {
+      const r = await pywebview.api.import_lrc();
+      if (r && r.startsWith('ok:')) alert('已导入 ' + r.slice(3) + ' 行歌词');
+      else if (r === 'cancelled') {}
+      else if (r && r.startsWith('error:')) alert('导入失败: ' + r.slice(6));
+    };
+    document.getElementById('triBtn').onclick = async () => {
+      const s = JSON.parse(await pywebview.api.get_state());
+      pywebview.api.set_triangle(!s.triangle);
+    };
+    document.querySelectorAll('.align-btn').forEach(b => b.onclick = () => pywebview.api.set_align(b.dataset.align));
+    document.querySelectorAll('.prev-btn').forEach(b => b.onclick = () => pywebview.api.set_prev_rows(b.dataset.prev));
+    document.querySelectorAll('.next-btn').forEach(b => b.onclick = () => pywebview.api.set_next_rows(b.dataset.next));
+    document.getElementById('bgColor').oninput = e => pywebview.api.set_bg_color(e.target.value);
+    document.querySelectorAll('.bgmode-btn').forEach(b => b.onclick = () => pywebview.api.set_bg_mode(b.dataset.bgmode));
+  }
+
+  loadSkins();
+  bind();
+  setInterval(refreshState, 300);
+  refreshState();
+</script>
+</body>
+</html>

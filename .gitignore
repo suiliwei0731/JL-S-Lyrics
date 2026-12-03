@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 运行时数据（用户本机生成，不提交）
+*.log
+kugou/state.json
+kugou/cmd.json
+kugou/worker.err.log
+kugou/config.json
+kugou/cache/
+
+# 构建产物
+kugou/dist/
+kugou/build/pyinstaller/
+kugou/build/webview2/
+kugou/release/
+
+# IDE / 系统
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

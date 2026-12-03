@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>个性化歌唱 · 歌词浮窗</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: transparent;          /* 真透明 */
+    overflow: hidden;
+  }
+  #stage {
+    position: absolute; inset: 0;
+    overflow: hidden;
+    /* 由控制台改写的变量 */
+    --font: "SimHei", "黑体", sans-serif;
+    --cur-color: #ffffff;
+    --cur-size: 64px;
+    --other-color: #9a9a9a;
+    --other-size: 30px;
+    --line-gap: 14px;
+    --speed: 0.45s;
+    --align: left;
+    text-align: var(--align);
+  }
+  #stage[data-align="center"] { text-align: center; }
+  #stage[data-align="right"]  { text-align: right; }
+
+  .list {
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    padding: 0 40px;
+    transition: transform var(--speed) cubic-bezier(.22,.61,.36,1);
+    will-change: transform;
+  }
+
+  .line {
+    margin: calc(var(--line-gap) * 0.5) 0;
+    line-height: 1.25;
+    font-weight: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    transition: font-size var(--speed) ease, color var(--speed) ease, opacity var(--speed) ease;
+  }
+  /* 三角相对整段文字垂直居中（折行时居中于多行中间，而不是第一行） */
+  .line .row { display: inline-flex; align-items: center; justify-content: flex-start; }
+  /* 单行最大字数：超出自动折行（仅显示层，不影响歌词时间） */
+  #stage.wrap .line { white-space: normal; overflow: visible; }
+  #stage.wrap .line .text {
+    white-space: normal;
+    word-break: break-all;
+    max-width: calc(var(--max-chars) * 1em);
+  }
+  #stage.wrap.skin-karaoke .line .text { white-space: nowrap; max-width: none; }
+  .tri {
+    display: none;
+    margin-right: 0.35em;
+    color: var(--cur-color);
+    font-size: 0.7em;
+    line-height: 1;
+  }
+  .text { display: inline-block; position: relative; }
+
+  /* 当前行：进入时颜色即刻切换，只有字号做慢速过渡 */
+  .line.current {
+    font-family: var(--font);
+    font-size: var(--cur-size);
+    color: var(--cur-color);
+    transition: font-size var(--speed) ease, color 0s;
+  }
+  .line.current .tri { display: inline-block; }
+  #stage[data-triangle="0"] .line.current .tri { display: none; }
+
+  /* 其他行：离开时先缩小字号，最后才切换颜色 */
+  .line.other {
+    font-family: var(--font);
+    font-size: var(--other-size);
+    color: var(--other-color);
+    transition: font-size var(--speed) ease, color 0s var(--speed), opacity var(--speed) ease;
+  }
+  .line.other.near { opacity: 0.85; }
+  .line.other.far  { opacity: 0.45; }
+  .line.other.farther { opacity: 0.2; }
+  .line.hidden { display: none; }
+
+  /* KTV 逐字扫光：所有行的 .fill 默认隐藏，仅 KTV 皮肤下的当前行才显示，避免残留导致每行文字重复 */
+  .line .fill {
+    display: none;
+    position: absolute; left: 0; top: 0; bottom: 0;
+    overflow: hidden;
+    color: #ff4d4d;
+    width: 0%;
+    transition: width .12s linear;
+    pointer-events: none;
+  }
+  .line .fill .text { white-space: nowrap; }
+  #stage.skin-karaoke .line.current .fill { display: block; }
+</style>
+</head>
+<body>
+  <div id="stage" class="skin-default" data-align="left" data-triangle="1">
+    <div class="list" id="list"></div>
+  </div>
+
+<script>
+  const stage = document.getElementById('stage');
+  const list = document.getElementById('list');
+  let built = false;
+  let lastIdx = -999;
+  let lastPrev = -1;
+  let lastNext = -1;
+
+  function build(lines) {
+    list.innerHTML = '';
+    lines.forEach((ln, i) => {
+      const div = document.createElement('div');
+      div.className = 'line other';
+      div.dataset.index = i;
+      const row = document.createElement('span');
+      row.className = 'row';
+      const tri = document.createElement('span');
+      tri.className = 'tri'; tri.textContent = '▶';
+      const text = document.createElement('span');
+      text.className = 'text'; text.textContent = ln.text;
+      row.appendChild(tri); row.appendChild(text);
+      // KTV 填充层
+      const fill = document.createElement('div');
+      fill.className = 'fill';
+      const fillText = document.createElement('span');
+      fillText.className = 'text'; fillText.textContent = ln.text;
+      fill.appendChild(fillText);
+      div.appendChild(row); div.appendChild(fill);
+      list.appendChild(div);
+    });
+    built = true;
+  }
+
+  function applyVars(s) {
+    stage.className = 'skin-' + s.skin;
+    stage.dataset.align = s.align;
+    stage.dataset.triangle = s.triangle ? '1' : '0';
+    stage.style.setProperty('--font', `"${s.font_family}", "${s.font_family}", sans-serif`);
+    stage.style.setProperty('--cur-color', s.cur_color);
+    stage.style.setProperty('--cur-size', s.cur_size + 'px');
+    stage.style.setProperty('--other-color', s.other_color);
+    stage.style.setProperty('--other-size', s.other_size + 'px');
+    stage.style.setProperty('--line-gap', s.line_gap + 'px');
+    stage.style.setProperty('--speed', s.scroll_speed + 's');
+    // 单行最大字数（0=不限制）；KTV 皮肤下不折行以免扫光层错位
+    const maxChars = Number(s.max_chars) || 0;
+    stage.style.setProperty('--max-chars', maxChars);
+    stage.classList.toggle('wrap', maxChars > 0 && s.skin !== 'karaoke');
+    // 背景模式：green=绿幕抠像；transparent=窗口本身镂空（桌面透出，免绿幕）
+    const transparent = s.bg_mode === 'transparent';
+    const bg = transparent ? 'transparent' : (s.bg_color || '#00ff00');
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
+  }
+
+  function findIdx(lines, pos) {
+    let idx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (pos >= lines[i].start_ms && pos < lines[i].end_ms) { idx = i; break; }
+    }
+    if (idx === -1) {
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (pos >= lines[i].start_ms) { idx = i; break; }
+      }
+    }
+    return idx;
+  }
+
+  // prev：已播放完保留的上方行数；next：下方预备显示的行数。所有行都保留在布局中，
+  // 视口外的行靠窗口裁剪隐藏——这样位移时才能连续滚动动画，而不是瞬间跳行。
+  function updateClasses(idx, prev, next) {
+    const children = list.children;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      el.classList.remove('current', 'other', 'near', 'far', 'farther', 'hidden');
+      if (i === idx) {
+        el.classList.add('current');
+      } else if ((i < idx && idx - i <= prev) || (i > idx && i - idx <= next)) {
+        el.classList.add('other', 'near');
+      } else {
+        el.classList.add('other');
+      }
+    }
+  }
+
+  // 真正滚动：把“第一个可见行”对齐到窗口顶部；切换发生在真实时刻，
+  // scroll_speed 只作为本次位移/字号变化的动画时长（不做提前切换）。
+  let lastScrollY = null;
+  function applyScroll(idx, prev) {
+    const children = list.children;
+    if (!children.length || idx < 0) return;
+    const first = children[Math.max(0, idx - prev)];
+    if (!first) return;
+    const y = -first.offsetTop;
+    if (y === lastScrollY) return;
+    lastScrollY = y;
+    list.style.transform = 'translateY(' + y + 'px)';
+  }
+
+  // 窗口尺寸：高度=可见行实际高度；设了单行最大字数时，宽度按字数预算收窄
+  let lastWinH = 0, lastWinW = 0;
+  function fitSize(s, idx, prev, next) {
+    if (idx < 0) return;
+    const children = list.children;
+    if (!children.length) return;
+    const first = children[Math.max(0, idx - prev)];
+    const last = children[Math.min(children.length - 1, idx + next)];
+    if (!first || !last) return;
+    const a = first.getBoundingClientRect();
+    const b = last.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(stage).getPropertyValue('--line-gap')) || 0;
+    let h = Math.ceil(b.bottom - a.top + gap / 2 + 1);  // 到“下一行顶部”为止，避免底部露出半行
+    h = Math.max(50, Math.min(1200, h));
+
+    const maxChars = Number(s.max_chars) || 0;
+    let w = 0;
+    if (maxChars > 0 && s.skin !== 'karaoke') {
+      const em = Number(s.cur_size) || 64;
+      w = Math.ceil((maxChars + 1.2) * em + 88);  // 字数预算 + 箭头/内边距
+      w = Math.max(120, Math.min(2000, w));
+    }
+
+    if (Math.abs(h - lastWinH) >= 2 || (w > 0 && Math.abs(w - lastWinW) >= 2)) {
+      lastWinH = h;
+      if (w > 0) lastWinW = w;
+      pywebview.api.set_overlay_size(w, h);
+    }
+  }
+
+  let fitTimer = null, fitSig = '';
+  function scheduleFit(s, idx, prev, next) {
+    const sig = [idx, prev, next, s.cur_size, s.other_size, s.line_gap,
+                 s.font_family, s.max_chars, s.skin].join('|');
+    if (sig === fitSig) return;
+    fitSig = sig;
+    if (fitTimer) clearTimeout(fitTimer);
+    // 等字号变化过渡（时长=scroll_speed）结束后再测量，避免量到动画中间态
+    const delay = Math.max(420, (Number(s.scroll_speed) || 0) * 1000 + 120);
+    fitTimer = setTimeout(() => fitSize(s, idx, prev, next), delay);
+  }
+
+  function updateKaraoke(idx, s, pos) {
+    if (s.skin !== 'karaoke') return;
+    const children = list.children;
+    if (idx < 0 || idx >= children.length) return;
+    const fill = children[idx].querySelector('.fill');
+    if (!fill) return;
+    const ln = s.lines[idx];
+    const span = ln.end_ms - ln.start_ms;
+    const prog = span > 0 ? Math.min(100, Math.max(0, (pos - ln.start_ms) / span * 100)) : 0;
+    fill.style.width = prog + '%';
+  }
+
+  // state.json 每 0.3s 才写一次，用快照时间戳补上这段滞后（超过 2s 视为数据过期，不再外推）
+  function livePos(s) {
+    let p = s.position_ms || 0;
+    if (s.playing && s.ts) {
+      const lag = Date.now() / 1000 - s.ts;
+      if (lag > 0 && lag < 2) p += lag * 1000;
+    }
+    return Math.max(0, p + (s.offset_ms || 0));
+  }
+
+  let stateCache = null;
+  let lastSig = '';
+  function linesSig(lines) {
+    return lines.length + '|' + (lines[0] ? lines[0].text : '') + '|' +
+           (lines.length ? lines[lines.length - 1].text : '');
+  }
+  function showHint(html) {
+    list.innerHTML = '';
+    const div = document.createElement('div');
+    div.className = 'line current';
+    div.style.cssText = 'text-align:center;position:relative;top:50%;transform:translateY(-50%);';
+    div.innerHTML = html;
+    list.appendChild(div);
+    list.style.transform = 'translateY(0)';
+  }
+  function render(s) {
+    stateCache = s;
+    applyVars(s);
+    // 切歌后歌词行变化 → 重建 DOM（并重置位移，避免从旧位置滑过来）
+    const sig = linesSig(s.lines || []);
+    if (sig !== lastSig) {
+      lastSig = sig; built = false; lastIdx = -999; lastPrev = -1; lastNext = -1;
+      lastScrollY = null;
+      list.style.transition = 'none';
+      list.style.transform = 'translateY(0)';
+      requestAnimationFrame(() => { list.style.transition = ''; });
+    }
+    // 无歌词时显示提示
+    if (!s.lines || s.lines.length === 0) {
+      let msg = '';
+      if (!s.connected) msg = '未检测到酷狗音乐，请打开酷狗并播放歌曲';
+      else if (s.lyric_status === 'searching') msg = '正在搜索歌词…';
+      else if (s.lyric_status === 'none') msg = (s.lyric_error || '暂无歌词') +
+        '<br><span style="font-size:0.45em;opacity:0.7">可在控制台手动导入 LRC</span>';
+      else msg = '等待播放…';
+      showHint(msg);
+      return;
+    }
+    if (!built) build(s.lines);
+    const pos = livePos(s);
+    const idx = findIdx(s.lines, pos);
+    const prev = (s.prev_rows === undefined ? 1 : s.prev_rows);
+    const next = (s.next_rows === undefined ? 1 : s.next_rows);
+    if (idx !== lastIdx || prev !== lastPrev || next !== lastNext) {
+      lastIdx = idx;
+      lastPrev = prev;
+      lastNext = next;
+      updateClasses(idx, prev, next);
+    }
+    applyScroll(idx, prev);
+    updateKaraoke(idx, s, pos);
+    scheduleFit(s, idx, prev, next);
+  }
+
+  async function loop() {
+    try {
+      const raw = await pywebview.api.get_state();
+      render(JSON.parse(raw));
+    } catch (e) {}
+  }
+  setInterval(loop, 100);
+  loop();
+</script>
+</body>
+</html>

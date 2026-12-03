@@ -1,0 +1,18 @@
+{
+  "skin": "default",
+  "font_family": "SimHei",
+  "cur_color": "#ffffff",
+  "cur_size": 64,
+  "other_color": "#9a9a9a",
+  "other_size": 30,
+  "align": "left",
+  "triangle": true,
+  "line_gap": 14,
+  "prev_rows": 1,
+  "next_rows": 1,
+  "scroll_speed": 0.1,
+  "offset_ms": 0,
+  "bg_color": "#00ff00",
+  "bg_mode": "green",
+  "max_chars": 10
+}

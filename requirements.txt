@@ -1,0 +1,9 @@
+# 运行依赖（Python 3.12 / Windows 10、11 x64）
+pywebview==6.2.1
+pythonnet==3.2.1
+uiautomation==2.0.29
+comtypes==1.5.0
+winsdk==1.0.0b10
+
+# 打包依赖
+pyinstaller==6.22.3
