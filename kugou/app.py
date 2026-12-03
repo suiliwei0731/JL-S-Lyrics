@@ -454,15 +454,26 @@ def run_overlay(parent_pid=None):
     - 父进程 PID 存在时周期性检测，父进程退出则自杀（防止控制台关了浮窗残留）
     """
     import webview
+    import faulthandler
+
+    # 把 native crash 也打到 overlay.err.log 里
+    _err_path = WORKER_LOG.replace('worker.err.log', 'overlay.err.log')
+    try:
+        _errf = open(_err_path, 'a', encoding='utf-8')
+        faulthandler.enable(_errf, all_threads=True)
+        faulthandler.signal_num = 0  # 不注册信号处理器（Windows 不支持）
+    except Exception:
+        pass
 
     # 父进程存活检测（每 2 秒查一次，用 Windows API）
     def _parent_guard():
         if not parent_pid:
             return
+        ppid = int(parent_pid)
         kernel32 = ctypes.windll.kernel32
         while True:
             time.sleep(2.0)
-            h = kernel32.OpenProcess(0x100000, False, int(parent_pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+            h = kernel32.OpenProcess(0x0400, False, ppid)  # PROCESS_QUERY_INFORMATION（查询退出码必需）
             if not h:
                 break
             code = ctypes.c_ulong()
@@ -470,10 +481,7 @@ def run_overlay(parent_pid=None):
             kernel32.CloseHandle(h)
             if code.value != 259:  # STILL_ACTIVE
                 break
-        try:
-            os._exit(0)
-        except Exception:
-            pass
+        os._exit(0)
 
     threading.Thread(target=_parent_guard, daemon=True).start()
 
