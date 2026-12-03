@@ -114,10 +114,17 @@ class KugouState:
 
     def snapshot(self):
         with self.lock:
-            if self.playing:
-                interp = self._uia_pos_s + (time.monotonic() - self._uia_read_time)
+            if self.playing and self._uia_read_time:
+                # 只在上次 UIA 采样后的短时间内外推。读不到进度时（酷狗最小化到托盘、
+                # UIA 卡住、worker 刚重启还没读到进度）不能无限累加，否则位置会变成
+                # 系统运行时长（如 3867:33），歌词会一直卡在最后一句。
+                gap = time.monotonic() - self._uia_read_time
+                interp = self._uia_pos_s + max(0.0, min(gap, 2.0))
             else:
                 interp = float(self._uia_pos_s)
+            # 位置不超过歌曲时长
+            if self.duration_s > 0:
+                interp = min(interp, self.duration_s)
             return {
                 "title": self.title,
                 "artist": self.artist,
@@ -229,6 +236,14 @@ class KugouState:
 
         connected = win is not None or g_session
         playing = g_playing if g_playing is not None else (u_playing if u_playing is not None else False)
+
+        # 进度条偶发返回异常值（单位错乱/控件切换）时过滤，避免位置或时长变成离谱数字
+        if u_pos_ms is not None and u_pos_ms < 0:
+            u_pos_ms = None
+        if u_dur_ms is not None and not (5000 <= u_dur_ms <= 24 * 3600 * 1000):
+            u_dur_ms = None
+        if u_pos_ms is not None and u_dur_ms and u_pos_ms > u_dur_ms + 5000:
+            u_pos_ms = None
 
         need_fetch = False
         with self.lock:
