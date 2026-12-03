@@ -57,6 +57,14 @@ if ((Test-Path $runtimeExe) -and -not $RebuildRuntime) {
 python -m PyInstaller --noconfirm --clean --distpath $dist --workpath $work (Join-Path $build 'app.spec')
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller 打包失败' }
 
+# 2.5) 生成独立浮窗进程：把主 exe 复制一份改名为 DouyinLiveSing-Kugou-Overlay.exe
+# 这样两个窗口的 exe 名不同，抖音直播伴侣能分别捕获
+$distDir = Join-Path $dist 'DouyinLiveSing-Kugou'
+$mainExe = Join-Path $distDir 'DouyinLiveSing-Kugou.exe'
+$overlayExe = Join-Path $distDir 'DouyinLiveSing-Kugou-Overlay.exe'
+Copy-Item -LiteralPath $mainExe -Destination $overlayExe -Force
+Write-Host "已生成浮窗进程副本：DouyinLiveSing-Kugou-Overlay.exe"
+
 # 3) 生成主程序安装包
 & $nsis (Join-Path $build 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'NSIS 生成安装包失败' }

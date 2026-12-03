@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
 抖音直播伴侣-个性化歌唱（酷狗版）主程序
-两个窗口：
-  1. overlay : 无边框、真透明、置顶的歌词浮窗（被直播伴侣「窗口」捕获）
-  2. console : 独立控制台（皮肤/字体/颜色/滚动 + 酷狗状态 + 歌词管理），不进直播画面
-播放状态与歌词由 KugouState（GSMTC 歌名 + UIA 实时进度 + 在线歌词）驱动。
-UI 样式配置持久化到用户数据目录 config.json。
+- 默认模式（无参数）：启动控制台窗口，歌词浮窗由控制台按「开启歌词窗口」按钮触发
+- --overlay <parent_pid>：独立歌词浮窗进程（由控制台 subprocess 拉起），
+  这样两个窗口的进程名不同，抖音直播伴侣才能分别捕获
+
+两个窗口读同一份 state.json（酷狗状态）和 config.json（UI 配置），松耦合。
 """
 import os
 import re
@@ -25,7 +25,7 @@ from app_paths import (
     CONFIG_PATH, STATE_PATH, CMD_PATH, WORKER_LOG,
 )
 
-VERSION = "1.0.2"
+VERSION = "1.0.0"
 
 # 皮肤预设：只给颜色组合，字体/字号由用户独立调整
 SKINS = [
@@ -95,7 +95,8 @@ class Api:
         self.cfg = dict(DEFAULTS)
         self._load_config()
         self._console_window = None  # main 里注入
-        self._overlay_window = None  # main 里注入（用于按歌词行数自动调高度）
+        self._overlay_window = None  # 保留（已由 _overlay_proc 取代，供 set_overlay_size 兜底）
+        self._overlay_proc = None    # 独立浮窗子进程
         # 酷狗状态采集放在独立子进程：UIA 的 COM 调用偶发永久阻塞并持 GIL，
         # 同进程会冻住 UI；子进程卡死由看门狗杀进程重启，主 UI 不受影响。
         self.state_path = STATE_PATH
@@ -154,7 +155,7 @@ class Api:
             cfg = dict(self.cfg)
         out = dict(cfg)
         out.update(snap)
-        out["overlay_open"] = self._overlay_window is not None
+        out["overlay_open"] = (self._overlay_proc is not None and self._overlay_proc.poll() is None)
         out["version"] = VERSION
         return json.dumps(out, ensure_ascii=False)
 
@@ -245,104 +246,57 @@ class Api:
         return "ok"
 
     def _apply_overlay_transparency(self):
-        """透明模式下把浮窗原生窗体做成色键透明（桌面透出），绿幕模式恢复。"""
-        w = self._overlay_window
-        if w is None:
-            return
-        with self.lock:
-            on = self.cfg.get("bg_mode") == "transparent"
-        try:
-            from webview.platforms.winforms import BrowserView
-            from System.Drawing import Color
-            from System import Func, Type
-
-            form = BrowserView.instances.get(w.uid)
-            if form is None:
-                return
-
-            def _do():
-                if on:
-                    key = Color.FromArgb(255, 1, 2, 3)  # 哨兵色，页面上不会用到
-                    form.BackColor = key
-                    form.TransparencyKey = key
-                else:
-                    form.TransparencyKey = Color.Empty
-
-            form.Invoke(Func[Type](_do))
-        except Exception:
-            pass
+        """浮窗由独立子进程管理，透明模式切换由 overlay.html 在 JS 端读 config.json 处理。"""
+        pass
 
     def set_max_chars(self, v):
         """单行最大字数：0=不限制；超出自动折行，仅影响显示不影响时间。"""
         return self._set("max_chars", max(0, min(80, int(v))))
 
     def set_overlay_size(self, w, h):
-        """浮窗尺寸自适应：h 必填；w 传 0 表示保持当前宽度。"""
-        try:
-            h = max(50, min(1200, int(round(float(h)))))
-            win = self._overlay_window
-            if win is None:
-                return "ok"
-            cw = win.width
-            if w:
-                cw = max(120, min(2000, int(round(float(w)))))
-            win.resize(cw, h)
-            return "ok"
-        except Exception:
-            return "err"
+        """浮窗尺寸由 overlay 进程自己管，主进程不再处理。保留空方法兼容旧 JS 桥。"""
+        return "ok"
 
     # —— 歌词窗口开关（由控制台控制，bat 只启动控制台）——
     def start_overlay(self):
-        if self._overlay_window is not None:
+        """用独立子进程跑歌词浮窗，这样 exe 名不同，直播伴侣能分别捕获两个窗口。"""
+        if self._overlay_proc is not None and self._overlay_proc.poll() is None:
             return "ok"
-        import webview
-        url = Path(os.path.join(PUBLIC_DIR, "overlay.html")).as_uri()
-
-        def _create():
-            try:
-                w = webview.create_window(
-                    "个性化歌唱 · 歌词浮窗", url,
-                    width=1024, height=320, x=80, y=380,
-                    frameless=True, transparent=True, easy_drag=True,
-                    resizable=True, on_top=True, js_api=self,
-                )
-                self._overlay_window = w
-                w.events.closed += self._on_overlay_closed
-                self._apply_overlay_transparency()
-            except Exception:
-                self._overlay_window = None
-
-        # pywebview 只允许非主线程在 start() 之后动态建窗
-        if threading.current_thread().name == "MainThread":
-            threading.Thread(target=_create, daemon=True).start()
-        else:
-            _create()
+        try:
+            errf = open(WORKER_LOG.replace('worker.err.log', 'overlay.err.log'), 'a', encoding='utf-8')
+            if IS_FROZEN:
+                exe = sys.executable
+                # 打包后主 exe 可能被命名为 DouyinLiveSing-Kugou-Overlay.exe（专门用于浮窗）
+                # 先尝试同目录下的 Overlay 副本；没有就用当前 exe + --overlay
+                overlay_exe = exe.replace('.exe', '-Overlay.exe')
+                if os.path.exists(overlay_exe):
+                    args = [overlay_exe]
+                else:
+                    args = [exe, '--overlay', str(os.getpid())]
+            else:
+                args = [sys.executable, os.path.join(BUNDLE_DIR, 'app.py'),
+                        '--overlay', str(os.getpid())]
+            self._overlay_proc = subprocess.Popen(
+                args, cwd=DATA_DIR,
+                stdout=subprocess.DEVNULL, stderr=errf,
+            )
+            print(f"[overlay] spawned pid={self._overlay_proc.pid}", flush=True)
+        except Exception as e:
+            print(f"[overlay] SPAWN FAILED: {e!r}", flush=True)
+            self._overlay_proc = None
+            return f"err:{e}"
         return "ok"
 
-    def _on_overlay_closed(self):
-        self._overlay_window = None
-
     def stop_overlay(self):
-        w = self._overlay_window
-        if w is None:
+        p = self._overlay_proc
+        if p is None:
             return "ok"
         try:
-            w.destroy()
+            if p.poll() is None:
+                p.kill()
         except Exception:
             pass
-        # 兜底：destroy 未生效时直接关闭原生窗体，避免歌词窗口残留
-        try:
-            from webview.platforms.winforms import BrowserView
-            from System import Func, Type
-
-            form = BrowserView.instances.get(w.uid)
-            if form is not None:
-                def _close():
-                    form.Close()
-                form.Invoke(Func[Type](_close))
-        except Exception:
-            pass
-        self._overlay_window = None
+        self._overlay_proc = None
         return "ok"
 
     # —— 歌词管理 ——
@@ -453,6 +407,87 @@ def main():
     webview.start()
 
 
+class OverlayApi:
+    """独立浮窗进程的 JS ↔ Python 桥：只读 state.json + config.json，自己负责 resize。"""
+
+    def __init__(self):
+        self._window = None  # 由 run_overlay 注入
+
+    def get_state(self):
+        """返回 config + state 合并后的 JSON（与主进程 get_state 格式一致）。"""
+        out = {}
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                out.update(json.load(f))
+        except Exception:
+            out.update(DEFAULTS)
+        try:
+            with open(STATE_PATH, "r", encoding="utf-8") as f:
+                out.update(json.load(f))
+        except Exception:
+            pass
+        out["overlay_open"] = True
+        out["version"] = VERSION
+        return json.dumps(out, ensure_ascii=False)
+
+    def set_overlay_size(self, w, h):
+        """浮窗尺寸自适应（JS 从歌词行数推导出后调自身大小）。"""
+        try:
+            h = max(50, min(1200, int(round(float(h)))))
+            if self._window is None:
+                return "ok"
+            cw = self._window.width
+            if w:
+                cw = max(120, min(2000, int(round(float(w)))))
+            self._window.resize(cw, h)
+        except Exception:
+            pass
+        return "ok"
+
+
+def run_overlay(parent_pid=None):
+    """
+    独立浮窗进程入口。
+    - 创建无边框透明置顶窗口
+    - 父进程 PID 存在时周期性检测，父进程退出则自杀（防止控制台关了浮窗残留）
+    """
+    import webview
+
+    # 父进程存活检测（每 2 秒查一次，用 Windows API）
+    def _parent_guard():
+        if not parent_pid:
+            return
+        kernel32 = ctypes.windll.kernel32
+        while True:
+            time.sleep(2.0)
+            h = kernel32.OpenProcess(0x100000, False, int(parent_pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                break
+            code = ctypes.c_ulong()
+            kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+            kernel32.CloseHandle(h)
+            if code.value != 259:  # STILL_ACTIVE
+                break
+        try:
+            os._exit(0)
+        except Exception:
+            pass
+
+    threading.Thread(target=_parent_guard, daemon=True).start()
+
+    api = OverlayApi()
+    url = Path(os.path.join(PUBLIC_DIR, "overlay.html")).as_uri()
+
+    win = webview.create_window(
+        "个性化歌唱 · 歌词浮窗", url,
+        width=1024, height=320, x=80, y=380,
+        frameless=True, transparent=True, easy_drag=True,
+        resizable=True, on_top=True, js_api=api,
+    )
+    api._window = win
+    webview.start()
+
+
 def run_worker():
     """采集子进程入口（开发模式与打包模式共用）。"""
     from state_worker import main as worker_main
@@ -462,5 +497,14 @@ def run_worker():
 if __name__ == "__main__":
     if "--worker" in sys.argv:
         run_worker()
+    elif "--overlay" in sys.argv:
+        parent_pid = None
+        try:
+            idx = sys.argv.index("--overlay")
+            if idx + 1 < len(sys.argv):
+                parent_pid = sys.argv[idx + 1]
+        except ValueError:
+            pass
+        run_overlay(parent_pid)
     else:
         main()
