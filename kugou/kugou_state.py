@@ -8,6 +8,7 @@
 这里用 completed 回调 + Event 做同步等待。
 """
 import ctypes
+import json
 import re
 import threading
 import time
@@ -17,6 +18,7 @@ from winsdk.windows.media.control import (
     GlobalSystemMediaTransportControlsSessionManager as SessionManager,
 )
 
+from app_paths import STATE_PATH
 from lyric_provider import LyricProvider
 
 TIME_RE = re.compile(r'(\d{1,2}):(\d{2})\s*/\s*(\d{1,2}):(\d{2})')
@@ -98,6 +100,43 @@ class KugouState:
         self._stop = False
         self._thread = None
         self._win = None  # 命中后的酷狗窗口缓存，避免每次 tick 全量枚举
+        self._restore_last_state()
+
+    def _restore_last_state(self):
+        """worker 被看门狗重启后，从上次快照接管进度/时长/歌词。
+
+        否则新进程从 0 开始，而 UIA 进度一时读不到时会显示 0:00、歌词停在第一句。
+        只在最近 30 秒内的快照上补时间差，避免几天后启动时把旧进度当成本次进度。
+        """
+        try:
+            with open(STATE_PATH, "r", encoding="utf-8") as f:
+                snap = json.load(f)
+            title = (snap.get("title") or "").strip()
+            if not title:
+                return
+            pos = max(0.0, float(snap.get("position_ms") or 0) / 1000.0)
+            dur = max(0.0, float(snap.get("duration_ms") or 0) / 1000.0)
+            ts = float(snap.get("ts") or 0)
+            if snap.get("playing") and ts:
+                gap = time.time() - ts
+                if 0 < gap < 30:
+                    pos += gap
+            if dur > 0:
+                pos = min(pos, dur)
+            with self.lock:
+                self.title = title
+                self.artist = snap.get("artist") or ""
+                self.duration_s = dur
+                self._uia_pos_s = pos
+                self._uia_read_time = time.monotonic()
+                self.lines = snap.get("lines") or []
+                if self.lines:
+                    self.lyric_status = "ok"
+                self._last_title = self.title
+                self._last_artist = self.artist
+                self._last_duration = dur
+        except Exception:
+            pass
 
     # ---------- 公共接口 ----------
     def start(self):
@@ -115,11 +154,10 @@ class KugouState:
     def snapshot(self):
         with self.lock:
             if self.playing and self._uia_read_time:
-                # 只在上次 UIA 采样后的短时间内外推。读不到进度时（酷狗最小化到托盘、
-                # UIA 卡住、worker 刚重启还没读到进度）不能无限累加，否则位置会变成
-                # 系统运行时长（如 3867:33），歌词会一直卡在最后一句。
+                # 有上次采样（或重启时从快照继承的位置）才按本地时钟外推。
+                # 没有锚点时不能外推，否则会把系统运行时长当成播放进度。
                 gap = time.monotonic() - self._uia_read_time
-                interp = self._uia_pos_s + max(0.0, min(gap, 2.0))
+                interp = self._uia_pos_s + max(0.0, gap)
             else:
                 interp = float(self._uia_pos_s)
             # 位置不超过歌曲时长
@@ -257,6 +295,11 @@ class KugouState:
                 self._uia_pos_s = u_pos_ms / 1000.0
                 self._uia_read_time = time.monotonic()
             self.playing = playing
+
+            # 切歌：丢掉上一首的进度锚点，避免新歌沿用旧位置（读不到进度时会很明显）
+            if g_title and self._last_title and g_title != self._last_title:
+                self._uia_pos_s = 0.0
+                self._uia_read_time = time.monotonic()
 
             # 切歌检测 → 触发搜歌词（必须在 lock 外触发：_trigger_fetch 会再取 lock，
             # 普通 Lock 不可重入，在锁内调用会死锁）
