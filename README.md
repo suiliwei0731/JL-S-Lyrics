@@ -62,7 +62,7 @@
 │  ├─ build/                   # PyInstaller spec、NSIS 脚本、图标
 │  └─ config.example.json      # 配置示例
 ├─ assets/                     # 图标等素材
-├─ 启动歌词.bat                # 源码运行脚本
+├─ run.bat                     # 源码运行脚本
 ├─ requirements.txt
 └─ README.md
 ```
@@ -74,7 +74,7 @@ pip install -r requirements.txt
 python kugou\app.py
 ```
 
-或直接双击 `启动歌词.bat`。
+或直接双击 `run.bat`。
 
 运行要求：Windows 10/11 x64，已安装 WebView2 Runtime（Win11 与新版 Win10 默认自带），并打开酷狗音乐播放歌曲。
 
