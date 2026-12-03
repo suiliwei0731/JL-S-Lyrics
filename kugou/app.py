@@ -97,6 +97,7 @@ class Api:
         self._console_window = None  # main 里注入
         self._overlay_window = None  # 保留（已由 _overlay_proc 取代，供 set_overlay_size 兜底）
         self._overlay_proc = None    # 独立浮窗子进程
+        self._overlay_errf = None    # 浮窗 stderr 日志句柄（stop_overlay 时关闭）
         # 酷狗状态采集放在独立子进程：UIA 的 COM 调用偶发永久阻塞并持 GIL，
         # 同进程会冻住 UI；子进程卡死由看门狗杀进程重启，主 UI 不受影响。
         self.state_path = STATE_PATH
@@ -239,15 +240,9 @@ class Api:
         return "ok"
 
     def set_bg_mode(self, mode):
-        """green=绿幕抠像；transparent=窗口本身镂空（免绿幕）。"""
+        """green=绿幕抠像；transparent=窗口本身镂空（免绿幕）。切换逻辑由 overlay.html JS 读 config.json 处理。"""
         mode = "transparent" if mode == "transparent" else "green"
-        self._set("bg_mode", mode)
-        self._apply_overlay_transparency()
-        return "ok"
-
-    def _apply_overlay_transparency(self):
-        """浮窗由独立子进程管理，透明模式切换由 overlay.html 在 JS 端读 config.json 处理。"""
-        pass
+        return self._set("bg_mode", mode)
 
     def set_max_chars(self, v):
         """单行最大字数：0=不限制；超出自动折行，仅影响显示不影响时间。"""
@@ -263,7 +258,6 @@ class Api:
         if self._overlay_proc is not None and self._overlay_proc.poll() is None:
             return "ok"
         try:
-            errf = open(WORKER_LOG.replace('worker.err.log', 'overlay.err.log'), 'a', encoding='utf-8')
             if IS_FROZEN:
                 exe = sys.executable
                 # 打包后主 exe 可能被命名为 DouyinLiveSing-Kugou-Overlay.exe（专门用于浮窗）
@@ -275,6 +269,8 @@ class Api:
             else:
                 args = [sys.executable, os.path.join(BUNDLE_DIR, 'app.py'),
                         '--overlay', str(os.getpid())]
+            errf = open(WORKER_LOG.replace('worker.err.log', 'overlay.err.log'), 'a', encoding='utf-8')
+            self._overlay_errf = errf
             self._overlay_proc = subprocess.Popen(
                 args, cwd=DATA_DIR,
                 stdout=subprocess.DEVNULL, stderr=errf,
@@ -283,19 +279,26 @@ class Api:
         except Exception as e:
             print(f"[overlay] SPAWN FAILED: {e!r}", flush=True)
             self._overlay_proc = None
+            if self._overlay_errf:
+                try: self._overlay_errf.close()
+                except Exception: pass
+                self._overlay_errf = None
             return f"err:{e}"
         return "ok"
 
     def stop_overlay(self):
         p = self._overlay_proc
-        if p is None:
-            return "ok"
-        try:
-            if p.poll() is None:
-                p.kill()
-        except Exception:
-            pass
+        if p is not None:
+            try:
+                if p.poll() is None:
+                    p.kill()
+            except Exception:
+                pass
         self._overlay_proc = None
+        if self._overlay_errf:
+            try: self._overlay_errf.close()
+            except Exception: pass
+            self._overlay_errf = None
         return "ok"
 
     # —— 歌词管理 ——
