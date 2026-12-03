@@ -268,11 +268,10 @@ class Api:
                 exe = sys.executable
                 # 打包后主 exe 可能被命名为 DouyinLiveSing-Kugou-Overlay.exe（专门用于浮窗）
                 # 先尝试同目录下的 Overlay 副本；没有就用当前 exe + --overlay
+                # 不管哪个 exe，都必须传 --overlay 参数，否则会走默认 main() 开控制台！
                 overlay_exe = exe.replace('.exe', '-Overlay.exe')
-                if os.path.exists(overlay_exe):
-                    args = [overlay_exe]
-                else:
-                    args = [exe, '--overlay', str(os.getpid())]
+                target = overlay_exe if os.path.exists(overlay_exe) else exe
+                args = [target, '--overlay', str(os.getpid())]
             else:
                 args = [sys.executable, os.path.join(BUNDLE_DIR, 'app.py'),
                         '--overlay', str(os.getpid())]
