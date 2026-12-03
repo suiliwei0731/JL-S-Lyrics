@@ -22,6 +22,7 @@
     --line-gap: 14px;
     --speed: 0.45s;
     --align: left;
+    --tri-size: 26px;
     text-align: var(--align);
   }
   #stage[data-align="center"] { text-align: center; }
@@ -53,18 +54,17 @@
     max-width: calc(var(--max-chars) * 1em);
   }
   #stage.wrap.skin-karaoke .line .text { white-space: nowrap; max-width: none; }
-  /* 三角：独立于歌词行，固定大小、固定屏幕位置，不随滚动/字号动画移动或缩放 */
-  #tri {
+  /* 三角：内联在当前行 row 里，与文字一体对齐（左中右自动跟随 align） */
+  .line .tri {
     display: none;
-    position: absolute;
-    left: 0; top: 0;
-    transform: translateY(-50%);
     color: var(--cur-color);
-    font-size: clamp(14px, calc(var(--cur-size) * 0.32), 26px);
+    font-size: var(--tri-size);
     line-height: 1;
-    pointer-events: none;
-    z-index: 2;
+    margin-right: 0.35em;
+    flex-shrink: 0;
   }
+  .line.current .tri { display: inline-block; }
+  #stage.hide-tri .line .tri { display: none !important; }
   .text { display: inline-block; position: relative; }
 
   /* 当前行：进入时颜色即刻切换，只有字号做慢速过渡 */
@@ -104,7 +104,6 @@
 <body>
   <div id="stage" class="skin-default" data-align="left">
     <div class="list" id="list"></div>
-    <div id="tri">▶</div>
   </div>
 
 <script>
@@ -123,6 +122,10 @@
       div.dataset.index = i;
       const row = document.createElement('span');
       row.className = 'row';
+      // 三角：内联在 row 里，只在 current 行显示
+      const tri = document.createElement('span');
+      tri.className = 'tri'; tri.textContent = '▶';
+      row.appendChild(tri);
       const text = document.createElement('span');
       text.className = 'text'; text.textContent = ln.text;
       row.appendChild(text);
@@ -141,6 +144,7 @@
   function applyVars(s) {
     stage.className = 'skin-' + s.skin;
     stage.dataset.align = s.align;
+    stage.classList.toggle('hide-tri', !s.triangle);
     stage.style.setProperty('--font', `"${s.font_family}", "${s.font_family}", sans-serif`);
     stage.style.setProperty('--cur-color', s.cur_color);
     stage.style.setProperty('--cur-size', s.cur_size + 'px');
@@ -148,6 +152,7 @@
     stage.style.setProperty('--other-size', s.other_size + 'px');
     stage.style.setProperty('--line-gap', s.line_gap + 'px');
     stage.style.setProperty('--speed', s.scroll_speed + 's');
+    stage.style.setProperty('--tri-size', (s.tri_size || 26) + 'px');
     // 单行最大字数（0=不限制）；KTV 皮肤下不折行以免扫光层错位
     const maxChars = Number(s.max_chars) || 0;
     stage.style.setProperty('--max-chars', maxChars);
@@ -203,46 +208,9 @@
     list.style.transform = 'translateY(' + y + 'px)';
   }
 
-  // 三角：按“当前行”的最终布局位置计算（含折行后的垂直中心），
-  // 用最终字号做尺寸换算而不是读动画中的 rect/offset，因此滚动与字号动画期间三角都不移动、不缩放；
-  // 不涉及折行时，每行对应的中心位置恒定，视觉上就是静止的。
-  const triEl = document.getElementById('tri');
-  function wrapCount(el) {
-    if (!el) return 1;
-    const fs = parseFloat(getComputedStyle(el).fontSize) || 1;
-    return Math.max(1, Math.round(el.offsetHeight / (fs * 1.25)));
-  }
+  // 三角已内联到每行 row 里，由 CSS .line.current .tri + #stage.hide-tri 控制显示与对齐，
+  // 不再需要独立定位。保留空函数体供 render 调用点兼容。
   function placeTriangle(idx) {
-    if (!stateCache || !stateCache.triangle || idx < 0) {
-      triEl.style.display = 'none';
-      return;
-    }
-    const children = list.children;
-    const cur = children[idx];
-    const text = cur && cur.querySelector('.text');
-    if (!text) { triEl.style.display = 'none'; return; }
-    const css = getComputedStyle(stage);
-    const cs = parseFloat(css.getPropertyValue('--cur-size')) || 64;
-    const os = parseFloat(css.getPropertyValue('--other-size')) || 30;
-    const gap = parseFloat(css.getPropertyValue('--line-gap')) || 0;
-    // 相邻行外边距折叠后的实际行间距；取实测值兜底
-    let sysGap = gap / 2;
-    if (children.length > 1) {
-      const d = children[1].offsetTop - children[0].offsetTop - children[0].offsetHeight;
-      if (isFinite(d) && d >= 0 && d <= gap + 1) sysGap = d;
-    }
-    const prev = lastPrev >= 0 ? lastPrev : 1;
-    const first = Math.max(0, idx - prev);
-    let top = 0;
-    for (let i = first; i < idx; i++) {
-      top += wrapCount(children[i].querySelector('.text')) * 1.25 * os + sysGap;
-    }
-    const h = wrapCount(text) * 1.25 * cs;
-    triEl.style.display = 'block';
-    triEl.style.top = Math.round(top + h / 2) + 'px';
-    const r = text.getBoundingClientRect();
-    const sr = stage.getBoundingClientRect();
-    triEl.style.left = Math.max(2, Math.round(r.left - sr.left - triEl.offsetWidth - 8)) + 'px';
   }
 
   // 窗口尺寸：高度=可见行实际高度；设了单行最大字数时，宽度按字数预算收窄

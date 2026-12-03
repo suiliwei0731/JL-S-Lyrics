@@ -25,6 +25,8 @@ from app_paths import (
     CONFIG_PATH, STATE_PATH, CMD_PATH, WORKER_LOG,
 )
 
+VERSION = "1.0.2"
+
 # 皮肤预设：只给颜色组合，字体/字号由用户独立调整
 SKINS = [
     {"id": "default", "name": "简约白",  "cur_color": "#ffffff", "other_color": "#9a9a9a"},
@@ -39,7 +41,7 @@ DEFAULTS = {
     "skin": "default",
     "font_family": "SimHei", "cur_color": "#ffffff", "cur_size": 64,
     "other_color": "#9a9a9a", "other_size": 30,
-    "align": "left", "triangle": True, "line_gap": 14,
+    "align": "left", "triangle": True, "tri_size": 26, "line_gap": 14,
     "prev_rows": 1, "next_rows": 1, "scroll_speed": 0.1, "offset_ms": 0,
     "bg_color": "#00ff00", "bg_mode": "green", "max_chars": 10,
 }
@@ -153,6 +155,7 @@ class Api:
         out = dict(cfg)
         out.update(snap)
         out["overlay_open"] = self._overlay_window is not None
+        out["version"] = VERSION
         return json.dumps(out, ensure_ascii=False)
 
     def _read_state(self):
@@ -222,6 +225,7 @@ class Api:
         if a in ("left", "center", "right"): return self._set("align", a)
         return "ok"
     def set_triangle(self, on): return self._set("triangle", bool(on))
+    def set_tri_size(self, v): return self._set("tri_size", max(8, min(60, int(v))))
     def set_line_gap(self, v): return self._set("line_gap", max(0, min(60, int(v))))
     def set_prev_rows(self, v): return self._set("prev_rows", max(0, min(5, int(v))))
     def set_next_rows(self, v): return self._set("next_rows", max(0, min(5, int(v))))

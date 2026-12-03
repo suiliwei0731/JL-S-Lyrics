@@ -61,6 +61,7 @@
       <button data-align="right" class="align-btn">右</button>
       <label style="min-width:auto">▶</label><button id="triBtn" class="active">显示</button>
     </div>
+    <div class="row"><label>箭头大小</label><input type="range" id="triSize" min="8" max="60" value="26"><span class="val" id="triSizeVal">26</span></div>
     <div class="row"><label>行间距</label><input type="range" id="lineGap" min="0" max="50" value="14"><span class="val" id="lineGapVal">14</span></div>
     <div class="row"><label>已播行数</label>
       <button data-prev="0" class="prev-btn">0</button>
@@ -160,6 +161,7 @@
         init = true;
       }
       document.getElementById('status').textContent =
+        'v' + (s.version || '?') + '  |  ' +
         (s.playing ? '▶ 播放中' : '⏸ 已暂停') + '  |  ' +
         Math.round(livePos(s)/1000) + 's / ' + Math.round(s.duration_ms/1000) + 's  |  皮肤: ' + s.skin;
 
@@ -208,6 +210,8 @@
         s.lyric_error || '可按住浮窗拖动位置；高度随行数自动适应；酷狗窗口请勿最小化到托盘。';
       document.getElementById('triBtn').classList.toggle('active', s.triangle);
       document.getElementById('triBtn').textContent = s.triangle ? '显示' : '隐藏';
+      document.getElementById('triSize').value = s.tri_size || 26;
+      document.getElementById('triSizeVal').textContent = s.tri_size || 26;
       document.querySelectorAll('.align-btn').forEach(b => b.classList.toggle('active', b.dataset.align === s.align));
       document.querySelectorAll('.prev-btn').forEach(b => b.classList.toggle('active', +b.dataset.prev === s.prev_rows));
       document.querySelectorAll('.next-btn').forEach(b => b.classList.toggle('active', +b.dataset.next === s.next_rows));
@@ -298,6 +302,7 @@
       const s = JSON.parse(await pywebview.api.get_state());
       pywebview.api.set_triangle(!s.triangle);
     };
+    document.getElementById('triSize').oninput = e => { pywebview.api.set_tri_size(e.target.value); document.getElementById('triSizeVal').textContent = e.target.value; };
     document.querySelectorAll('.align-btn').forEach(b => b.onclick = () => pywebview.api.set_align(b.dataset.align));
     document.querySelectorAll('.prev-btn').forEach(b => b.onclick = () => pywebview.api.set_prev_rows(b.dataset.prev));
     document.querySelectorAll('.next-btn').forEach(b => b.onclick = () => pywebview.api.set_next_rows(b.dataset.next));
