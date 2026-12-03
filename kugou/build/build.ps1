@@ -1,8 +1,12 @@
 ﻿# 抖音直播伴侣-个性化歌唱（酷狗版）离线打包脚本
-# 用法：powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
-# 产物：kugou\dist\DouyinLiveSing-Kugou\ + kugou\release\DouyinLiveSing-Kugou-Setup-1.0.0.exe
+# 用法：powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1 [-RebuildRuntime]
+# 产物：
+#   kugou\dist\DouyinLiveSing-Kugou\
+#   kugou\release\DouyinLiveSing-Kugou-Setup-<版本>.exe        （主程序，每次发版生成）
+#   kugou\release\DouyinLiveSing-Kugou-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
 param(
-  [switch]$SkipWebView2Download
+  [switch]$SkipWebView2Download,
+  [switch]$RebuildRuntime
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -13,20 +17,7 @@ $dist = Join-Path $root 'dist'
 $release = Join-Path $root 'release'
 $work = Join-Path $build 'pyinstaller\work'
 
-# 1) WebView2 离线安装包（已下载则跳过）
-$wv = Join-Path $build 'webview2\MicrosoftEdgeWebView2Setup.exe'
-if (-not (Test-Path $wv)) {
-  if ($SkipWebView2Download) { throw "缺少 $wv，且指定了 -SkipWebView2Download" }
-  Write-Host '下载 WebView2 离线安装包...'
-  New-Item -ItemType Directory -Force (Split-Path $wv) | Out-Null
-  Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124701' -OutFile $wv -UseBasicParsing
-}
-
-# 2) PyInstaller（onedir，离线使用本机依赖）
-python -m PyInstaller --noconfirm --clean --distpath $dist --workpath $work (Join-Path $build 'app.spec')
-if ($LASTEXITCODE -ne 0) { throw 'PyInstaller 打包失败' }
-
-# 3) 查找离线 NSIS：环境变量 > 系统安装 > electron-builder 缓存
+# 查找离线 NSIS：环境变量 > 系统安装 > electron-builder 缓存
 $nsis = $env:NSIS_EXE
 if (-not $nsis) {
   $candidates = @(
@@ -44,12 +35,33 @@ if (-not $nsis) {
 }
 if (-not $nsis) { throw '未找到 makensis.exe，请安装 NSIS 或设置环境变量 NSIS_EXE' }
 
-# 4) 生成安装包
 New-Item -ItemType Directory -Force $release | Out-Null
+
+# 1) WebView2 运行库安装包（依赖不变，产物复用，不随版本重复打包）
+$runtimeExe = Join-Path $release 'DouyinLiveSing-Kugou-Runtime-Setup.exe'
+if ((Test-Path $runtimeExe) -and -not $RebuildRuntime) {
+  Write-Host "运行库安装包已存在，跳过：$runtimeExe（需要重建请加 -RebuildRuntime）"
+} else {
+  $wv = Join-Path $build 'webview2\MicrosoftEdgeWebView2Setup.exe'
+  if (-not (Test-Path $wv)) {
+    if ($SkipWebView2Download) { throw "缺少 $wv，且指定了 -SkipWebView2Download" }
+    Write-Host '下载 WebView2 离线安装包...'
+    New-Item -ItemType Directory -Force (Split-Path $wv) | Out-Null
+    Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124701' -OutFile $wv -UseBasicParsing
+  }
+  & $nsis (Join-Path $build 'runtime.nsi')
+  if ($LASTEXITCODE -ne 0) { throw 'NSIS 生成运行库安装包失败' }
+}
+
+# 2) PyInstaller（onedir，离线使用本机依赖）
+python -m PyInstaller --noconfirm --clean --distpath $dist --workpath $work (Join-Path $build 'app.spec')
+if ($LASTEXITCODE -ne 0) { throw 'PyInstaller 打包失败' }
+
+# 3) 生成主程序安装包
 & $nsis (Join-Path $build 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'NSIS 生成安装包失败' }
 
-Get-ChildItem $release -Filter 'DouyinLiveSing-*-Setup-*.exe' |
+Get-ChildItem $release -Filter 'DouyinLiveSing-*-Setup*.exe' |
   Sort-Object LastWriteTime -Descending |
   Select-Object FullName, Length, LastWriteTime |
   Format-Table -AutoSize

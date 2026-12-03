@@ -1,10 +1,11 @@
 ﻿; 抖音直播伴侣-个性化歌唱（酷狗版）安装包（按用户安装，无需管理员权限）
+; 只包含主程序；WebView2 依赖由 DouyinLiveSing-Kugou-Runtime-Setup.exe 单独安装
 Unicode true
 !include "MUI2.nsh"
 
 !define APP_NAME "抖音直播伴侣-个性化歌唱（酷狗版）"
 !define APP_EXE "DouyinLiveSing-Kugou.exe"
-!define APP_VERSION "1.0.1"
+!define APP_VERSION "1.0.2"
 !define APP_PUBLISHER "DouyinLiveSing"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DouyinLiveSing-Kugou"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -29,23 +30,34 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-; WebView2 运行时：随安装包内置离线安装程序，缺失时静默安装
-Section "-WebView2" SecWebView2
+; 依赖检查：WebView2 单独打包为 DouyinLiveSing-Kugou-Runtime-Setup.exe（不随版本重复上传）。
+; 未安装时优先调用与本安装包同目录的运行库安装包。
+Function .onInit
+  Call CheckWebView2
+  StrCmp $0 "" 0 wv_ok
+  IfFileExists "$EXEDIR\DouyinLiveSing-Kugou-Runtime-Setup.exe" 0 wv_missing
+  DetailPrint "正在安装 WebView2 运行时……"
+  ExecWait '"$EXEDIR\DouyinLiveSing-Kugou-Runtime-Setup.exe" /S'
+  Call CheckWebView2
+  StrCmp $0 "" 0 wv_ok
+wv_missing:
+  MessageBox MB_ICONSTOP "未检测到 WebView2 运行时。$\r$\n$\r$\n请先安装运行库：DouyinLiveSing-Kugou-Runtime-Setup.exe$\r$\n把它与本安装包放在同一目录后重新运行，安装程序会自动调用。"
+  Abort
+wv_ok:
+FunctionEnd
+
+Function CheckWebView2
+  StrCpy $0 ""
   SetRegView 32
   ReadRegStr $0 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_ID}" "pv"
+  StrCmp $0 "" 0 cw_done
   SetRegView 64
-  ReadRegStr $1 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_ID}" "pv"
-  ReadRegStr $2 HKCU "Software\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_ID}" "pv"
-  StrCmp $0 "" 0 wv_done
-  StrCmp $1 "" 0 wv_done
-  StrCmp $2 "" 0 wv_done
-  DetailPrint "正在安装 WebView2 运行时..."
-  InitPluginsDir
-  File /oname=$PLUGINSDIR\MicrosoftEdgeWebView2Setup.exe "webview2\MicrosoftEdgeWebView2Setup.exe"
-  ExecWait '"$PLUGINSDIR\MicrosoftEdgeWebView2Setup.exe" /silent /install' $3
-  DetailPrint "WebView2 安装返回码: $3"
-  wv_done:
-SectionEnd
+  ReadRegStr $0 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_ID}" "pv"
+  StrCmp $0 "" 0 cw_done
+  ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_ID}" "pv"
+cw_done:
+  SetRegView 64
+FunctionEnd
 
 Section "主程序" SecMain
   SetOutPath "$INSTDIR"
