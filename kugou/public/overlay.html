@@ -44,11 +44,14 @@
     font-weight: 400;
     white-space: nowrap;
     overflow: hidden;
-    /* 字号与滚动位移共用同一时长和缓动，滚行才是一个整体动作 */
+    /* 字号、滚动位移与扇形旋转共用同一时长和缓动，滚行才是一个整体动作 */
     transition: font-size var(--speed) cubic-bezier(.22,.61,.36,1),
+                transform var(--speed) cubic-bezier(.22,.61,.36,1),
                 opacity var(--speed) ease,
                 color 0s;
   }
+  /* 扇形模式：行的两端可能随旋转伸出原行框，不能再裁剪 */
+  #stage[data-mode="fan"] .line { overflow: visible; }
   /* 三角相对整段文字垂直居中（折行时居中于多行中间，而不是第一行） */
   .line .row { display: inline-flex; align-items: center; justify-content: flex-start; }
   /* 单行最大字数：超出自动折行（仅显示层，不影响歌词时间） */
@@ -96,6 +99,7 @@
     opacity: 0;
     visibility: hidden;
     transition: font-size var(--speed) cubic-bezier(.22,.61,.36,1),
+                transform var(--speed) cubic-bezier(.22,.61,.36,1),
                 opacity var(--speed) ease,
                 color 0s,
                 visibility 0s linear var(--speed);
@@ -177,6 +181,7 @@
   function applyVars(s) {
     stage.className = 'skin-' + s.skin;
     stage.dataset.align = s.align;
+    stage.dataset.mode = (s.lyric_mode === 'fan') ? 'fan' : 'parallel';
     stage.classList.toggle('hide-tri', !s.triangle);
     stage.style.setProperty('--font', '"' + s.font_family + '", "' + s.font_family + '", sans-serif');
     stage.style.setProperty('--cur-color', s.cur_color);
@@ -210,6 +215,21 @@
     return idx;
   }
 
+  // 扇形模式：以文字行的对齐侧为圆心旋转整行，越远离当前行角度越大。
+  // 左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；
+  // 居中与平行模式一致（不旋转）。
+  const FAN_STEP = 6;   // 每远离当前行一行的旋转角度
+  function applyFanAngle(el, d, s) {
+    if (s.lyric_mode !== 'fan' || s.align === 'center' || d === 0) {
+      el.style.transform = '';
+      el.style.transformOrigin = '';
+      return;
+    }
+    el.style.transformOrigin = (s.align === 'right') ? 'right center' : 'left center';
+    const angle = ((s.align === 'right') ? -d : d) * FAN_STEP;
+    el.style.transform = 'rotate(' + angle + 'deg)';
+  }
+
   function updateClasses(idx, prev, next, s) {
     const children = list.children;
     const start = idx - prev;
@@ -224,6 +244,7 @@
       const dist = Math.abs(i - idx);
       const size = dist === 0 ? cur : Math.max(12, other - 12 * (dist - 1));
       el.style.fontSize = size + 'px';
+      applyFanAngle(el, i - idx, s);
       // 只有「已播 prev 行 ~ 预备 next 行」参与绘制，其余行隐藏但保留布局占位
       const visible = i >= start && i <= end;
       if (!visible) el.classList.add('off');
@@ -248,28 +269,60 @@
   let scrollVerifyAt = 0;        // 动画结束后用真实 DOM 校验一次
   let scrollDirty = false;       // 窗口宽度/DPI 变化后需要按新宽度重新定位
 
-  function contentWidth() {
-    return Math.max(40, (window.innerWidth || 0) - 80);   // .list 左右各 40px 内边距
-  }
-
-  // 目标位移 = 可见首行在「过渡完成后的字号」下的累计高度
-  function measureScrollY(idx, prev) {
-    const first = Math.max(0, idx - prev);
+  // 量出可见行的滚动目标与总高度。
+  // 平行模式按 offsetTop 累计；扇形模式按旋转后文字的实际外接范围计算，
+  // 保证斜行的两端不会被浮窗上下边缘裁掉。
+  function measureLayout(s, idx, prev, next, winWidth, extraTop) {
+    const lines = (s && s.lines) || [];
     const children = list.children;
-    if (!children.length || first <= 0) return 0;
+    if (!lines.length || !children.length) return null;
+    const { start, end } = visibleRange(lines.length, idx, prev, next, extraTop);
+    if (start > end) return null;
     const box = document.createElement('div');
     box.className = 'measure-box';
-    box.style.width = contentWidth() + 'px';
-    for (let i = 0; i <= first; i++) {
-      const c = children[i].cloneNode(true);
+    box.style.width = Math.max(40, winWidth - 80) + 'px';
+    for (let i = 0; i <= end; i++) {
+      const src = children[i];
+      if (!src) continue;
+      const c = src.cloneNode(true);
       c.classList.remove('off');
       box.appendChild(c);
     }
     stage.appendChild(box);
-    const el = box.children[first];
-    const y = el ? el.offsetTop : 0;
+    const first = box.children[start];
+    let target = first ? first.offsetTop : 0;
+    let span = 0;
+    if (first) {
+      const last = box.children[box.children.length - 1];
+      span = (last.offsetTop + last.offsetHeight) - first.offsetTop;
+    }
+    if (s.lyric_mode === 'fan' && s.align !== 'center' && first) {
+      // 扇形行有旋转，不能再用 offsetTop（布局位置不含旋转）；
+      // 直接取行内文字相对测量盒的实际外接范围，斜行两端才不会被裁掉。
+      const boxRect = box.getBoundingClientRect();
+      let minTop = Infinity, maxBottom = -Infinity;
+      for (let i = start; i <= end; i++) {
+        const el = box.children[i];
+        const row = el && el.querySelector('.row');
+        if (!row) continue;
+        const rr = row.getBoundingClientRect();
+        const top = rr.top - boxRect.top;
+        const bottom = rr.bottom - boxRect.top;
+        if (top < minTop) minTop = top;
+        if (bottom > maxBottom) maxBottom = bottom;
+      }
+      if (minTop !== Infinity && maxBottom > minTop) {
+        target = minTop;
+        span = maxBottom - minTop;
+      }
+    }
     stage.removeChild(box);
-    return y;
+    return { target: target, span: span };
+  }
+
+  function nextRows() {
+    const v = stateCache && stateCache.next_rows;
+    return (v === undefined || v === null) ? 1 : Number(v);
   }
 
   function scrollSpeedMs() {
@@ -278,7 +331,9 @@
 
   function applyScroll(idx, prev, instant) {
     if (!list.children.length || idx < 0) return;
-    const y = -measureScrollY(idx, prev);
+    const m = measureLayout(stateCache, idx, prev, nextRows(),
+      window.innerWidth || 900, false);
+    const y = -(m ? m.target : 0);
     if (!instant && scrollTargetY !== null && Math.abs(y - scrollTargetY) < 0.5) return;
     scrollTargetY = y;
     if (instant) {
@@ -295,9 +350,10 @@
 
   // 过渡结束后用真实 DOM 校准（字体回退等极端情况下的兜底）
   function verifyScroll(idx, prev) {
-    const first = list.children[Math.max(0, idx - prev)];
-    if (!first) return;
-    const y = -first.offsetTop;
+    const m = measureLayout(stateCache, idx, prev, nextRows(),
+      window.innerWidth || 900, false);
+    if (!m) return;
+    const y = -m.target;
     if (scrollTargetY !== null && Math.abs(y - scrollTargetY) <= 1) return;
     scrollTargetY = y;
     list.style.transition = 'transform .12s ease';
@@ -332,42 +388,24 @@
     };
   }
 
-  // 在隐藏盒里按目标样式（current/other）重建可见行，量出它们首尾占用的高度
-  function measureSpan(s, idx, prev, next, winWidth, extraTop) {
-    const lines = s.lines || [];
-    const children = list.children;
-    if (!lines.length || !children.length) return 0;
-    const { start, end } = visibleRange(lines.length, idx, prev, next, extraTop);
-    if (start > end) return 0;
-    const contentW = Math.max(40, winWidth - 80);  // 减去 .list 左右各 40px
-    const box = document.createElement('div');
-    box.className = 'measure-box';
-    box.style.width = contentW + 'px';
-    for (let i = start; i <= end; i++) {
-      const src = children[i];
-      if (!src) continue;
-      const c = src.cloneNode(true);
-      c.classList.remove('off', 'current', 'other', 'near', 'far', 'farther');
-      c.classList.add(i === idx ? 'current' : 'other');
-      box.appendChild(c);
-    }
-    stage.appendChild(box);
-    let span = 0;
-    if (box.children.length) {
-      const first = box.children[0];
-      const last = box.children[box.children.length - 1];
-      span = (last.offsetTop + last.offsetHeight) - first.offsetTop;
-    }
-    stage.removeChild(box);
-    return span;
-  }
-
   // 过渡结束后再量一次真实 DOM（兜底：字体回退/渲染差异导致测量盒偏小）
   function measureLiveSpan(idx, prev, next) {
     const children = list.children;
     if (!children.length) return 0;
     const { start, end } = visibleRange(children.length, idx, prev, next);
     if (start > end) return 0;
+    const s = stateCache || {};
+    if (s.lyric_mode === 'fan' && s.align !== 'center') {
+      let minTop = Infinity, maxBottom = -Infinity;
+      for (let i = start; i <= end; i++) {
+        const row = children[i] && children[i].querySelector('.row');
+        if (!row) continue;
+        const r = row.getBoundingClientRect();
+        if (r.top < minTop) minTop = r.top;
+        if (r.bottom > maxBottom) maxBottom = r.bottom;
+      }
+      return maxBottom > minTop ? maxBottom - minTop : 0;
+    }
     const a = children[start].getBoundingClientRect();
     const b = children[end].getBoundingClientRect();
     return b.bottom - a.top;
@@ -395,9 +433,9 @@
       scrollDirty = true;           // 宽度变化会改变折行，滚动位置要按新宽度重算
       widthSettleUntil = now + WIDTH_SETTLE_MS;
       // 先用目标宽度给一个过渡高度，避免等宽度生效的这一小段时间里底部被裁
-      const interimSpan = measureSpan(s, idx, prev, next, targetW, true);
-      const keepH = interimSpan
-        ? heightForSpan(interimSpan)
+      const interim = measureLayout(s, idx, prev, next, targetW, true);
+      const keepH = (interim && interim.span)
+        ? heightForSpan(interim.span)
         : Math.max(50, Math.round(window.innerHeight || 140));
       lastWinH = keepH;
       lastSizeAt = now;
@@ -413,9 +451,9 @@
     // extraTop：切换当前行时整段歌词要向上滚动一行，
     // 滚出窗口上方的那一行在动画期间仍占着位置，下面几行因此被顶到窗口外。
     // 高度把这一行也算进来，滚动全程都在窗口内，动画结束多余的空白是透明的。
-    const span = measureSpan(s, idx, prev, next, winW, true);
-    if (!span) return;
-    const h = heightForSpan(span);
+    const measured = measureLayout(s, idx, prev, next, winW, true);
+    if (!measured || !measured.span) return;
+    const h = heightForSpan(measured.span);
     // 窗口被外部改过尺寸（切换模式/DPI 变化）时兜底纠正，最多 0.8s 一次
     const drift = Math.abs(window.innerHeight - h) > 3;
     if (h === lastWinH && !(drift && now - lastSizeAt > 800)) return;
@@ -440,7 +478,8 @@
   let fitTimer = null, fitSig = '', verifyTimer = null, verifyTimer2 = null;
   function scheduleFit(s, idx, prev, next) {
     const sig = [idx, prev, next, s.cur_size, s.other_size, s.line_gap, s.tri_size,
-                 s.font_family, s.max_chars, s.skin, s.karaoke ? 1 : 0].join('|');
+                 s.font_family, s.max_chars, s.skin, s.karaoke ? 1 : 0,
+                 s.lyric_mode || 'parallel', s.align || 'left'].join('|');
     if (sig === fitSig) return;
     fitSig = sig;
     if (fitTimer) clearTimeout(fitTimer);
@@ -573,7 +612,8 @@
   // 影响行高的配置：任一变化都要重新排字号并重新定位滚动目标
   function layoutSig(s) {
     return [s.cur_size, s.other_size, s.line_gap, s.max_chars,
-            s.font_family, s.tri_size, s.triangle ? 1 : 0].join('|');
+            s.font_family, s.tri_size, s.triangle ? 1 : 0,
+            s.lyric_mode || 'parallel', s.align || 'left'].join('|');
   }
 
   function render(s) {

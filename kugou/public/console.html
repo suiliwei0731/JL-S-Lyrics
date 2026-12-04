@@ -524,9 +524,12 @@
     white-space: nowrap;
     overflow: hidden;
     transition: font-size var(--speed, .1s) cubic-bezier(.22,.61,.36,1),
+                transform var(--speed, .1s) cubic-bezier(.22,.61,.36,1),
                 color 0s,
                 opacity var(--speed, .1s) ease;
   }
+  /* 扇形模式：斜行两端不再被行框裁剪 */
+  .stage[data-mode="fan"] .ly { overflow: visible; }
   .ly.other { font-size: var(--other-size); color: var(--other-color); opacity: .82; }
   .ly.current {
     font-size: var(--cur-size);
@@ -537,6 +540,7 @@
     opacity: 0;
     visibility: hidden;
     transition: font-size var(--speed, .1s) cubic-bezier(.22,.61,.36,1),
+                transform var(--speed, .1s) cubic-bezier(.22,.61,.36,1),
                 color 0s,
                 opacity var(--speed, .1s) ease,
                 visibility 0s linear var(--speed, .1s);
@@ -906,6 +910,17 @@
             </div>
           </div>
 
+          <div class="setting">
+            <label>歌词模式</label>
+            <div class="control">
+              <div class="segmented" id="modeSeg" role="group" aria-label="歌词模式">
+                <button type="button" data-mode="parallel" aria-pressed="true">平行</button>
+                <button type="button" data-mode="fan" aria-pressed="false">扇形</button>
+              </div>
+            </div>
+          </div>
+          <p class="hint">扇形按对齐方向收拢：左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；居中与平行一致。</p>
+
           <div class="switch-row">
             <div class="switch-copy">
               <span class="switch-title">显示三角标记</span>
@@ -1031,6 +1046,7 @@
     cur_color: '#ffffff', cur_size: 64,
     other_color: '#9a9a9a', other_size: 30,
     align: 'left', triangle: true, tri_size: 26, line_gap: 14,
+    lyric_mode: 'parallel',
     prev_rows: 1, next_rows: 2, scroll_speed: 0.45, offset_ms: 0,
     bg_color: '#00ff00', bg_mode: 'green', max_chars: 22,
     click_through: false, karaoke: false, karaoke_color: '#ff4d4d',
@@ -1306,6 +1322,14 @@
       const dist = Math.abs(i - idx);
       const size = dist === 0 ? cur : Math.max(12, other - 12 * (dist - 1));
       el.style.fontSize = (size * scale).toFixed(1) + 'px';
+      // 扇形旋转与浮窗保持一致：以对齐侧为圆心，越远角度越大
+      el.style.transform = '';
+      el.style.transformOrigin = '';
+      if (s.lyric_mode === 'fan' && (s.align || 'left') !== 'center' && dist > 0) {
+        el.style.transformOrigin = s.align === 'right' ? 'right center' : 'left center';
+        const angle = (s.align === 'right' ? -1 : 1) * (i - idx) * 6;
+        el.style.transform = 'rotate(' + angle + 'deg)';
+      }
       el.classList.remove('current', 'other', 'off');
       if (i === idx) {
         el.classList.add('current');
@@ -1316,7 +1340,8 @@
       }
     }
     const sig = [idx, prev, next, scale.toFixed(3), cur, other,
-                 s.line_gap, s.max_chars, s.font_family].join('|');
+                 s.line_gap, s.max_chars, s.font_family,
+                 s.lyric_mode || 'parallel', s.align || 'left'].join('|');
     if (sig !== previewScrollSig) {
       const jump = Math.abs(idx - previewIdx) > 1;
       previewScrollSig = sig;
@@ -1351,6 +1376,7 @@
     st.style.setProperty('--max-chars', maxChars);
     st.style.setProperty('--speed', (Number(s.scroll_speed) || 0.1).toFixed(2) + 's');
     st.dataset.align = s.align || 'left';
+    st.dataset.mode = (s.lyric_mode === 'fan') ? 'fan' : 'parallel';
     st.classList.toggle('hide-tri', !s.triangle);
     st.classList.toggle('ktv-on', !!s.karaoke);
     st.classList.toggle('wrap', maxChars > 0);
@@ -1527,6 +1553,7 @@
     }
 
     setPressed('alignSeg', 'align', s.align || 'left');
+    setPressed('modeSeg', 'mode', s.lyric_mode || 'parallel');
     setPressed('prevSeg', 'prev', s.prev_rows);
     setPressed('nextSeg', 'next', s.next_rows);
     setPressed('bgSeg', 'bg', s.bg_mode || 'green');
@@ -1621,6 +1648,7 @@
   });
 
   bindSeg('alignSeg', 'align', v => { S.align = v; call('set_align', v); });
+  bindSeg('modeSeg', 'mode', v => { S.lyric_mode = v; call('set_lyric_mode', v); });
   bindSeg('prevSeg', 'prev', v => { S.prev_rows = Number(v); call('set_prev_rows', v); });
   bindSeg('nextSeg', 'next', v => { S.next_rows = Number(v); call('set_next_rows', v); });
   bindSeg('bgSeg', 'bg', v => { S.bg_mode = v; call('set_bg_mode', v); });

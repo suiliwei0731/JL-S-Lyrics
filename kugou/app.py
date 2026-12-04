@@ -52,6 +52,7 @@ DEFAULTS = {
     "font_family": "SimHei", "cur_color": "#ffffff", "cur_size": 64,
     "other_color": "#9a9a9a", "other_size": 30,
     "align": "left", "triangle": True, "tri_size": 26, "line_gap": 14,
+    "lyric_mode": "parallel",
     "prev_rows": 1, "next_rows": 1, "scroll_speed": 0.1, "offset_ms": 0,
     "bg_color": "#00ff00", "bg_mode": "green", "max_chars": 10,
     "click_through": False,
@@ -250,6 +251,9 @@ class Api:
     def set_other_size(self, v): return self._set("other_size", max(12, min(96, int(v))))
     def set_align(self, a):
         if a in ("left", "center", "right"): return self._set("align", a)
+        return "ok"
+    def set_lyric_mode(self, m):
+        if m in ("parallel", "fan"): return self._set("lyric_mode", m)
         return "ok"
     def set_triangle(self, on): return self._set("triangle", bool(on))
     def set_tri_size(self, v): return self._set("tri_size", max(8, min(60, int(v))))
