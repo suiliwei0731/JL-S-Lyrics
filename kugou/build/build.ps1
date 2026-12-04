@@ -1,9 +1,9 @@
 ﻿# 简流 个性化歌词（酷狗版）离线打包脚本
 # 用法：powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1 [-RebuildRuntime]
 # 产物：
-#   kugou\dist\DouyinLiveSing-Kugou\
-#   kugou\release\DouyinLiveSing-Kugou-Setup-<版本>.exe        （主程序，每次发版生成）
-#   kugou\release\DouyinLiveSing-Kugou-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
+#   kugou\dist\TiktokLiveBroadcast-PersonalizedLyricsTool\
+#   kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-<版本>.exe        （主程序，每次发版生成）
+#   kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
 param(
   [switch]$SkipWebView2Download,
   [switch]$RebuildRuntime
@@ -38,7 +38,7 @@ if (-not $nsis) { throw '未找到 makensis.exe，请安装 NSIS 或设置环境
 New-Item -ItemType Directory -Force $release | Out-Null
 
 # 1) WebView2 运行库安装包（依赖不变，产物复用，不随版本重复打包）
-$runtimeExe = Join-Path $release 'DouyinLiveSing-Kugou-Runtime-Setup.exe'
+$runtimeExe = Join-Path $release 'TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe'
 if ((Test-Path $runtimeExe) -and -not $RebuildRuntime) {
   Write-Host "运行库安装包已存在，跳过：$runtimeExe（需要重建请加 -RebuildRuntime）"
 } else {
@@ -57,19 +57,19 @@ if ((Test-Path $runtimeExe) -and -not $RebuildRuntime) {
 python -m PyInstaller --noconfirm --clean --distpath $dist --workpath $work (Join-Path $build 'app.spec')
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller 打包失败' }
 
-# 2.5) 生成独立浮窗进程：把主 exe 复制一份改名为 DouyinLiveSing-Kugou-Overlay.exe
+# 2.5) 生成独立浮窗进程：把主 exe 复制一份改名为 TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe
 # 这样两个窗口的 exe 名不同，抖音直播伴侣能分别捕获
-$distDir = Join-Path $dist 'DouyinLiveSing-Kugou'
-$mainExe = Join-Path $distDir 'DouyinLiveSing-Kugou.exe'
-$overlayExe = Join-Path $distDir 'DouyinLiveSing-Kugou-Overlay.exe'
+$distDir = Join-Path $dist 'TiktokLiveBroadcast-PersonalizedLyricsTool'
+$mainExe = Join-Path $distDir 'TiktokLiveBroadcast-PersonalizedLyricsTool.exe'
+$overlayExe = Join-Path $distDir 'TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe'
 Copy-Item -LiteralPath $mainExe -Destination $overlayExe -Force
-Write-Host "已生成浮窗进程副本：DouyinLiveSing-Kugou-Overlay.exe"
+Write-Host "已生成浮窗进程副本：TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe"
 
 # 3) 生成主程序安装包
 & $nsis (Join-Path $build 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'NSIS 生成安装包失败' }
 
-Get-ChildItem $release -Filter 'DouyinLiveSing-*-Setup*.exe' |
+Get-ChildItem $release -Filter 'TiktokLiveBroadcast-PersonalizedLyricsTool-*Setup*.exe' |
   Sort-Object LastWriteTime -Descending |
   Select-Object FullName, Length, LastWriteTime |
   Format-Table -AutoSize

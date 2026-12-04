@@ -21,6 +21,8 @@
 - 控制台字体下拉不再出现空白选中项，配置字体不在系统列表时自动补项
 - 预览长歌词按单行字数折行，与浮窗显示逻辑一致（KTV 模式保持整行）
 - 统一版本号、产品名、安装包显示名和文档描述
+- 封装与安装目录统一为 `TiktokLiveBroadcast-PersonalizedLyricsTool`，与仓库名对齐
+- 旧数据目录 `%LOCALAPPDATA%\DouyinLiveSing\Kugou` 与 `%LOCALAPPDATA%\GCLyrics` 自动迁移到新目录
 - 打包脚本、NSIS 安装脚本与 WebView2 运行库命名同步更新
 
 ### 当前限制（公测）

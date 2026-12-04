@@ -622,7 +622,16 @@
   }
   .info-row .k { color: var(--text-3); font-size: 11px; }
   .info-row .v { color: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .info-row .v-mono { color: var(--cyan-2); font-family: var(--mono); font-size: 10.5px; }
+  .info-row .v-mono {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--cyan-2);
+    font-family: var(--mono);
+    font-size: 10.5px;
+  }
   .info-row .note { margin-left: auto; color: var(--text-3); font-size: 10.5px; }
 
   @media (prefers-reduced-motion: reduce) {
@@ -932,7 +941,7 @@
           </div>
           <div class="info-row">
             <span class="k">进程</span>
-            <span class="v-mono">DouyinLiveSing-Kugou-Overlay.exe</span>
+            <span class="v-mono" title="TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe">TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe</span>
           </div>
           <p class="hint">直播伴侣窗口捕获选择该进程；行数越多浮窗越高，滚动时预留一行避免裁切。</p>
         </div>

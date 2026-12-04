@@ -3,8 +3,10 @@
 
 - 只读资源（public 页面）随程序打包，位于 PyInstaller 的 _MEIPASS 或源码目录；
 - 可写数据（配置/状态/歌词缓存/日志）统一放
-  %LOCALAPPDATA%\\DouyinLiveSing\\<版本名>，安装到只读目录时也能正常保存。
-- 首次启动会把旧版 %LOCALAPPDATA%\\GCLyrics 的数据迁移过来。
+  %LOCALAPPDATA%\\TiktokLiveBroadcast-PersonalizedLyricsTool\\<版本名>，
+  安装到只读目录时也能正常保存。
+- 首次启动会把旧版 %LOCALAPPDATA%\\DouyinLiveSing\\Kugou 与
+  %LOCALAPPDATA%\\GCLyrics 的数据迁移过来。
 """
 import os
 import shutil
@@ -16,12 +18,15 @@ IS_FROZEN = bool(getattr(sys, "frozen", False))
 BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 PUBLIC_DIR = os.path.join(BUNDLE_DIR, "public")
 
-APP_NAME = "DouyinLiveSing"
+APP_NAME = "TiktokLiveBroadcast-PersonalizedLyricsTool"
 EDITION = "Kugou"
 
 _LOCALAPPDATA = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
 DATA_DIR = os.path.join(_LOCALAPPDATA, APP_NAME, EDITION)
-LEGACY_DATA_DIR = os.path.join(_LOCALAPPDATA, "GCLyrics")
+LEGACY_DATA_DIRS = [
+    os.path.join(_LOCALAPPDATA, "DouyinLiveSing", EDITION),
+    os.path.join(_LOCALAPPDATA, "GCLyrics"),
+]
 
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 STATE_PATH = os.path.join(DATA_DIR, "state.json")
@@ -32,12 +37,16 @@ CACHE_DIR = os.path.join(DATA_DIR, "cache")
 
 def _migrate_legacy_data():
     """旧版数据目录 → 新版；只在新目录尚不存在时迁移一次。"""
-    if os.path.exists(DATA_DIR) or not os.path.isdir(LEGACY_DATA_DIR):
+    if os.path.exists(DATA_DIR):
         return
-    try:
-        shutil.copytree(LEGACY_DATA_DIR, DATA_DIR)
-    except Exception:
-        pass
+    for src in LEGACY_DATA_DIRS:
+        if not os.path.isdir(src):
+            continue
+        try:
+            shutil.copytree(src, DATA_DIR)
+        except Exception:
+            pass
+        return
 
 
 _migrate_legacy_data()

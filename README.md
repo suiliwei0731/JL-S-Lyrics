@@ -21,16 +21,16 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `DouyinLiveSing-Kugou-Runtime-Setup.exe` | WebView2 运行库，只需安装一次 |
-| `DouyinLiveSing-Kugou-Setup-0.9.0.exe` | 主程序安装包 |
+| `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe` | WebView2 运行库，只需安装一次 |
+| `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.0.exe` | 主程序安装包 |
 | `INSTALL-STEPS-0.9.0.txt` | 安装与使用说明（即安装步骤.txt） |
 
 > 受 GitHub 附件命名限制，安装步骤文件在下载列表中显示为 `INSTALL-STEPS-0.9.0.txt`，内容即安装步骤.txt。
 
 安装顺序：
 
-1. 先运行 `DouyinLiveSing-Kugou-Runtime-Setup.exe`（系统已安装 WebView2 会提示无需重复安装）；
-2. 再运行 `DouyinLiveSing-Kugou-Setup-0.9.0.exe`，按提示点击“下一步”；
+1. 先运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe`（系统已安装 WebView2 会提示无需重复安装）；
+2. 再运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.0.exe`，按提示点击“下一步”；
 3. 安装完成后，桌面会出现“简流 个性化歌词（酷狗版）”快捷方式。
 
 两个安装包放在同一目录时，主程序安装包会自动调用运行库安装包。安装按用户级别进行，无需管理员权限。
@@ -65,7 +65,7 @@ python kugou\app.py
 - 控制台可切换**移动模式 / 穿透模式**：移动模式可按住浮窗拖动；穿透模式点击落到下方窗口，浮窗不遮挡直播操作
 - 当前行左侧 ▶ 三角箭头，内联对齐（跟随左/中/右），大小 8–60px 可调，可隐藏
 - 浮窗高度按可见行实测高度固定，滚动时预留一行避免裁切
-- 控制台与浮窗分离为两个进程、不同 exe 名（`DouyinLiveSing-Kugou.exe` / `DouyinLiveSing-Kugou-Overlay.exe`），直播伴侣可分别捕获
+- 控制台与浮窗分离为两个进程、不同 exe 名（`TiktokLiveBroadcast-PersonalizedLyricsTool.exe` / `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe`），直播伴侣可分别捕获
 - 酷狗识别不依赖安装路径：进程名、窗口标题、系统媒体会话三重匹配
 - 自动搜索歌词（酷狗 KRC → lrclib 兜底 → 本地缓存），支持手动导入 LRC
 
@@ -88,9 +88,9 @@ python kugou\app.py
 3. 在抖音直播伴侣中：添加素材 → 窗口 → 选择 **简流 个性化歌词 · 歌词浮窗** 对应的浮窗进程；
 4. 在控制台调整字体、颜色、字号、行数、单行字数、滚动速度、背景模式、KTV 扫光与延迟补偿。
 
-**数据目录**：`%LOCALAPPDATA%\DouyinLiveSing\Kugou`
+**数据目录**：`%LOCALAPPDATA%\TiktokLiveBroadcast-PersonalizedLyricsTool\Kugou`
 
-旧版 `%LOCALAPPDATA%\GCLyrics` 的数据会在首次启动时自动迁移；卸载时保留配置与歌词缓存。
+旧版 `%LOCALAPPDATA%\DouyinLiveSing\Kugou` 与 `%LOCALAPPDATA%\GCLyrics` 的数据会在首次启动时自动迁移；卸载时保留配置与歌词缓存。
 
 ---
 
@@ -139,11 +139,11 @@ python kugou\app.py
 powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 ```
 
-- 主程序安装包：`kugou\release\DouyinLiveSing-Kugou-Setup-0.9.0.exe`
-- 运行库安装包：`kugou\release\DouyinLiveSing-Kugou-Runtime-Setup.exe`（WebView2，约 280MB）
+- 主程序安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.0.exe`
+- 运行库安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe`（WebView2，约 280MB）
   - 依赖不变，产物名固定，已存在时自动跳过；需要重建加 `-RebuildRuntime`
 - 打包使用本机 Python 依赖与本地 NSIS，不联网下载 Electron/npm 包
-- 打包后自动复制主 exe 为 `DouyinLiveSing-Kugou-Overlay.exe`，保证两个窗口 exe 名不同
+- 打包后自动复制主 exe 为 `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe`，保证两个窗口 exe 名不同
 
 ---
 
@@ -153,13 +153,14 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 | --- | --- | --- |
 | 产品主名 | 简流 个性化歌词 | — |
 | 源码目录 | 小写平台名 | `kugou/` |
-| 可执行文件 | `DouyinLiveSing-<Edition>.exe` | `DouyinLiveSing-Kugou.exe` |
-| 浮窗独立进程 | `DouyinLiveSing-<Edition>-Overlay.exe` | `DouyinLiveSing-Kugou-Overlay.exe` |
-| 安装包 | `DouyinLiveSing-<Edition>-Setup-<version>.exe` | `DouyinLiveSing-Kugou-Setup-0.9.0.exe` |
-| 运行库安装包 | `DouyinLiveSing-<Edition>-Runtime-Setup.exe` | `DouyinLiveSing-Kugou-Runtime-Setup.exe` |
+| 可执行文件 | 主程序名 | `TiktokLiveBroadcast-PersonalizedLyricsTool.exe` |
+| 浮窗独立进程 | 主程序名 + `-Overlay` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe` |
+| 安装包 | 主程序名 + `-Setup-<version>` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.0.exe` |
+| 运行库安装包 | 主程序名 + `-Runtime-Setup` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe` |
 | Release 标签 | `v<version>` | `v0.9.0` |
 | 桌面快捷方式 | 简流 个性化歌词（<平台>版） | 简流 个性化歌词（酷狗版） |
 
+> 主程序名与仓库名对齐；酷狗版标识保留在中文显示名与数据子目录 `Kugou`。  
 > 公测版从 `v0.9.0` 起重新编号；早期内部 1.0.x 构建不再沿用。
 
 ---
@@ -170,7 +171,7 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 - **没有歌词**：优先读取酷狗在线歌词，失败时使用 lrclib；仍无结果可在控制台点击“导入 LRC”。
 - **界面空白 / 无法启动**：先安装运行库包（WebView2）；源码运行请确认系统已安装 WebView2 Runtime。
 - **透明背景不生效**：直播伴侣的窗口捕获需支持透明通道；不支持时改用绿幕模式 + 色度键。
-- **直播伴侣只能看到一个窗口**：确认使用的是 `DouyinLiveSing-Kugou-Overlay.exe` 对应的浮窗窗口，而不是控制台。
+- **直播伴侣只能看到一个窗口**：确认使用的是 `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe` 对应的浮窗窗口，而不是控制台。
 - **KTV 没有逐字效果**：当前公测版为整行节奏填充，逐字扫光在后续版本实现。
 
 ---

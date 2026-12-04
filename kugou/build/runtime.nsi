@@ -1,5 +1,5 @@
 ﻿; 简流 个性化歌词 · WebView2 运行库安装包
-; 依赖不变，产物名固定为 DouyinLiveSing-Kugou-Runtime-Setup.exe，发布一次后各版本复用
+; 依赖不变，产物名固定为 TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe，发布一次后各版本复用
 Unicode true
 !include "MUI2.nsh"
 
@@ -7,8 +7,8 @@ Unicode true
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${RUNTIME_NAME}"
-OutFile "..\release\DouyinLiveSing-Kugou-Runtime-Setup.exe"
-InstallDir "$TEMP\DouyinLiveSing-Runtime"
+OutFile "..\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe"
+InstallDir "$TEMP\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
@@ -45,12 +45,12 @@ FunctionEnd
 
 Section "WebView2 运行时" SecWebView2
   StrCmp $Installed "1" wv_skip
-  SetOutPath "$TEMP\DouyinLiveSing-Runtime"
+  SetOutPath "$TEMP\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime"
   File "webview2\MicrosoftEdgeWebView2Setup.exe"
   DetailPrint "正在安装 WebView2 运行时……"
-  ExecWait '"$TEMP\DouyinLiveSing-Runtime\MicrosoftEdgeWebView2Setup.exe" /silent /install' $3
+  ExecWait '"$TEMP\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime\MicrosoftEdgeWebView2Setup.exe" /silent /install' $3
   DetailPrint "WebView2 安装返回码：$3"
-  Delete "$TEMP\DouyinLiveSing-Runtime\MicrosoftEdgeWebView2Setup.exe"
-  RMDir "$TEMP\DouyinLiveSing-Runtime"
+  Delete "$TEMP\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime\MicrosoftEdgeWebView2Setup.exe"
+  RMDir "$TEMP\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime"
 wv_skip:
 SectionEnd

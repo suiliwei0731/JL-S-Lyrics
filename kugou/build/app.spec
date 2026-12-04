@@ -2,7 +2,7 @@
 """PyInstaller 打包配置（onedir）。
 
 离线打包：只使用本机已安装的 Python 依赖，不联网下载任何组件；
-产物为 dist/DouyinLiveSing-Kugou/DouyinLiveSing-Kugou.exe，再由 build/installer.nsi 打成安装包。
+产物为 dist/TiktokLiveBroadcast-PersonalizedLyricsTool/TiktokLiveBroadcast-PersonalizedLyricsTool.exe，再由 build/installer.nsi 打成安装包。
 """
 import os
 from PyInstaller.utils.hooks import collect_all, collect_submodules
@@ -43,7 +43,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="DouyinLiveSing-Kugou",
+    name="TiktokLiveBroadcast-PersonalizedLyricsTool",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -63,5 +63,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="DouyinLiveSing-Kugou",
+    name="TiktokLiveBroadcast-PersonalizedLyricsTool",
 )
