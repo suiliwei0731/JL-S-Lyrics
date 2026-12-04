@@ -218,12 +218,14 @@
   // 扇形模式：所有行围绕同一个圆心旋转。圆心固定在对齐侧、当前行垂直中心的高度
   // （左对齐在左侧、右对齐在右侧），所以行离当前行越远，旋转角越大、位置也越向外。
   // 每行角度由行距与上下字号决定：间距越大，弧线越平缓。
+  // 半径与角度成反比（半径 = 行间距 / 角度），此处角度减半即把半径放大 2 倍，
+  // 行间距基本不变，弧线更平缓。默认设置（字号 30 / 行距 14）下为 3°/行。
   function fanStep(s) {
     const size = Math.max(12, Number(s.other_size) || 30);
     const gap = Math.max(0, Number(s.line_gap) || 0);
     const spacing = size * 1.25 + gap;
     const base = 30 * 1.25 + 14;
-    return Math.min(14, Math.max(2, 6 * base / Math.max(1, spacing)));
+    return Math.min(7, Math.max(1, 3 * base / Math.max(1, spacing)));
   }
 
   // 用隐藏测量盒量出每一行的最终布局位置（字号过渡期间 offsetHeight 是中间值）
@@ -264,7 +266,7 @@
     const other = Math.max(12, Number(s.other_size) || 30);
     const gap = Math.max(0, Number(s.line_gap) || 0);
     const spacing = other * 1.25 + gap;
-    const R = Math.min(6000, Math.max(60, spacing / Math.max(0.01, stepRad)));
+    const R = Math.min(12000, Math.max(120, spacing / Math.max(0.01, stepRad)));
     const last = Math.min(children.length - 1, idx + Math.max(0, next));
     const geo = fanGeometry(last);
     if (!geo[idx]) return;
