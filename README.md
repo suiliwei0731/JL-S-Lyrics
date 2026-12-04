@@ -23,7 +23,9 @@
 | --- | --- |
 | `DouyinLiveSing-Kugou-Runtime-Setup.exe` | WebView2 运行库，只需安装一次 |
 | `DouyinLiveSing-Kugou-Setup-0.9.0.exe` | 主程序安装包 |
-| `安装步骤.txt` | 安装与使用说明 |
+| `INSTALL-STEPS-0.9.0.txt` | 安装与使用说明（即安装步骤.txt） |
+
+> 受 GitHub 附件命名限制，安装步骤文件在下载列表中显示为 `INSTALL-STEPS-0.9.0.txt`，内容即安装步骤.txt。
 
 安装顺序：
 
