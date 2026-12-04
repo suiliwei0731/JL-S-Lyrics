@@ -1,12 +1,12 @@
-﻿; 抖音直播伴侣-个性化歌唱（酷狗版）安装包（按用户安装，无需管理员权限）
+﻿; 简流 个性化歌词（酷狗版）安装包（按用户安装，无需管理员权限）
 ; 只包含主程序；WebView2 依赖由 DouyinLiveSing-Kugou-Runtime-Setup.exe 单独安装
 Unicode true
 !include "MUI2.nsh"
 
-!define APP_NAME "抖音直播伴侣-个性化歌唱（酷狗版）"
+!define APP_NAME "简流 个性化歌词（酷狗版）"
 !define APP_EXE "DouyinLiveSing-Kugou.exe"
-!define APP_VERSION "1.0.3"
-!define APP_PUBLISHER "DouyinLiveSing"
+!define APP_VERSION "0.9.0"
+!define APP_PUBLISHER "简流"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DouyinLiveSing-Kugou"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
@@ -81,8 +81,9 @@ Section "主程序" SecMain
 SectionEnd
 
 Section "Uninstall"
-  ; 先结束程序（打包后采集子进程也是 DouyinLiveSing-Kugou.exe），避免文件占用
-  ExecWait 'taskkill /F /IM ${APP_EXE}' 
+  ; 先结束程序与浮窗进程，避免文件占用
+  ExecWait 'taskkill /F /IM ${APP_EXE}'
+  ExecWait 'taskkill /F /IM DouyinLiveSing-Kugou-Overlay.exe'
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
   RMDir "$SMPROGRAMS\${APP_NAME}"

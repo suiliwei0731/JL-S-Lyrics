@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>个性化歌唱 · 歌词浮窗</title>
+<title>简流 个性化歌词 · 歌词浮窗</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
@@ -55,7 +55,7 @@
     word-break: break-all;
     max-width: calc(var(--max-chars) * 1em);
   }
-  #stage.wrap.skin-karaoke .line .text { white-space: nowrap; max-width: none; }
+  #stage.wrap.ktv-on .line .text { white-space: nowrap; max-width: none; }
   /* 三角：内联在当前行 row 里，与文字一体对齐（左中右自动跟随 align） */
   .line .tri {
     display: none;
@@ -103,18 +103,22 @@
   }
   .measure-box .line { transition: none !important; }
 
-  /* KTV 逐字扫光：所有行的 .fill 默认隐藏，仅 KTV 皮肤下的当前行才显示，避免残留导致每行文字重复 */
+  /* KTV 整行扫光：.fill 放在 .text 内部，按文本自身宽度填充，
+     与三角、对齐方式无关；所有行默认隐藏，仅开启 KTV 的当前行显示。
+     颜色由 --ktv-color 提供（控制台可调）。 */
   .line .fill {
     display: none;
     position: absolute; left: 0; top: 0; bottom: 0;
+    z-index: 1;
     overflow: hidden;
-    color: #ff4d4d;
+    color: var(--ktv-color, #ff4d4d);
     width: 0%;
     transition: width .12s linear;
     pointer-events: none;
+    white-space: nowrap;
   }
-  .line .fill .text { white-space: nowrap; }
-  #stage.skin-karaoke .line.current .fill { display: block; }
+  .line .fill .inner { display: inline-block; white-space: nowrap; }
+  #stage.ktv-on .line.current .fill { display: block; }
 </style>
 </head>
 <body>
@@ -142,14 +146,18 @@
       tri.className = 'tri'; tri.textContent = '\u25B6';
       row.appendChild(tri);
       const text = document.createElement('span');
-      text.className = 'text'; text.textContent = ln.text;
-      row.appendChild(text);
-      const fill = document.createElement('div');
+      text.className = 'text';
+      const base = document.createElement('span');
+      base.className = 'base'; base.textContent = ln.text;
+      const fill = document.createElement('span');
       fill.className = 'fill';
-      const fillText = document.createElement('span');
-      fillText.className = 'text'; fillText.textContent = ln.text;
-      fill.appendChild(fillText);
-      div.appendChild(row); div.appendChild(fill);
+      const fillInner = document.createElement('span');
+      fillInner.className = 'inner'; fillInner.textContent = ln.text;
+      fill.appendChild(fillInner);
+      text.appendChild(base);
+      text.appendChild(fill);
+      row.appendChild(text);
+      div.appendChild(row);
       list.appendChild(div);
     });
     built = true;
@@ -169,7 +177,9 @@
     stage.style.setProperty('--tri-size', (s.tri_size || 26) + 'px');
     const maxChars = Number(s.max_chars) || 0;
     stage.style.setProperty('--max-chars', maxChars);
-    stage.classList.toggle('wrap', maxChars > 0 && s.skin !== 'karaoke');
+    stage.classList.toggle('ktv-on', !!s.karaoke);
+    stage.style.setProperty('--ktv-color', s.karaoke_color || '#ff4d4d');
+    stage.classList.toggle('wrap', maxChars > 0 && !s.karaoke);
     const transparent = s.bg_mode === 'transparent';
     const bg = transparent ? 'transparent' : (s.bg_color || '#00ff00');
     document.documentElement.style.background = bg;
@@ -235,7 +245,7 @@
 
   function computeWidth(s) {
     const maxChars = Number(s.max_chars) || 0;
-    if (maxChars > 0 && s.skin !== 'karaoke') {
+    if (maxChars > 0 && !s.karaoke) {
       const em = Number(s.cur_size) || 64;
       return Math.max(120, Math.min(2000, Math.ceil((maxChars + 1.2) * em + 88)));
     }
@@ -356,7 +366,7 @@
   let fitTimer = null, fitSig = '', verifyTimer = null, verifyTimer2 = null;
   function scheduleFit(s, idx, prev, next) {
     const sig = [idx, prev, next, s.cur_size, s.other_size, s.line_gap, s.tri_size,
-                 s.font_family, s.max_chars, s.skin].join('|');
+                 s.font_family, s.max_chars, s.skin, s.karaoke ? 1 : 0].join('|');
     if (sig === fitSig) return;
     fitSig = sig;
     if (fitTimer) clearTimeout(fitTimer);
@@ -381,7 +391,7 @@
   }
 
   function updateKaraoke(idx, s, pos) {
-    if (s.skin !== 'karaoke') return;
+    if (!s.karaoke) return;
     const children = list.children;
     if (idx < 0 || idx >= children.length) return;
     const fill = children[idx].querySelector('.fill');

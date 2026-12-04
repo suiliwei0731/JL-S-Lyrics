@@ -1,9 +1,9 @@
-﻿; 抖音直播伴侣运行库（WebView2）安装包
+﻿; 简流 个性化歌词 · WebView2 运行库安装包
 ; 依赖不变，产物名固定为 DouyinLiveSing-Kugou-Runtime-Setup.exe，发布一次后各版本复用
 Unicode true
 !include "MUI2.nsh"
 
-!define RUNTIME_NAME "抖音直播伴侣运行库（WebView2）"
+!define RUNTIME_NAME "简流 个性化歌词 · WebView2 运行库"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${RUNTIME_NAME}"

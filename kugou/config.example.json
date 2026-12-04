@@ -15,5 +15,7 @@
   "bg_color": "#00ff00",
   "bg_mode": "green",
   "max_chars": 10,
-  "click_through": false
+  "click_through": false,
+  "karaoke": false,
+  "karaoke_color": "#ff4d4d"
 }

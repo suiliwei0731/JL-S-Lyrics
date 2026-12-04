@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-抖音直播伴侣-个性化歌唱（酷狗版）主程序
+简流 个性化歌词（酷狗版）主程序
 - 默认模式（无参数）：启动控制台窗口，歌词浮窗由控制台按「开启歌词窗口」按钮触发
 - --overlay <parent_pid>：独立歌词浮窗进程（由控制台 subprocess 拉起），
   这样两个窗口的进程名不同，抖音直播伴侣才能分别捕获
@@ -25,15 +25,14 @@ from app_paths import (
     CONFIG_PATH, STATE_PATH, CMD_PATH, WORKER_LOG,
 )
 
-VERSION = "1.0.3"
+VERSION = "0.9.0"
 
 SKINS = [
-    {"id": "default", "name": "简约白",  "cur_color": "#ffffff", "other_color": "#9a9a9a"},
-    {"id": "gold",    "name": "金色",    "cur_color": "#ffd84d", "other_color": "#8a7a3a"},
-    {"id": "cyan",    "name": "青色",    "cur_color": "#5fe0ff", "other_color": "#3a7a8a"},
-    {"id": "pink",    "name": "粉色",    "cur_color": "#ff8fc7", "other_color": "#8a5a6a"},
-    {"id": "green",   "name": "绿色",    "cur_color": "#7dff9b", "other_color": "#3a8a4a"},
-    {"id": "karaoke", "name": "KTV逐字", "cur_color": "#ffffff", "other_color": "#888888"},
+    {"id": "default", "name": "简约白", "cur_color": "#ffffff", "other_color": "#9a9a9a"},
+    {"id": "gold",    "name": "金色",   "cur_color": "#ffd84d", "other_color": "#8a7a3a"},
+    {"id": "cyan",    "name": "青色",   "cur_color": "#5fe0ff", "other_color": "#3a7a8a"},
+    {"id": "pink",    "name": "粉色",   "cur_color": "#ff8fc7", "other_color": "#8a5a6a"},
+    {"id": "green",   "name": "绿色",   "cur_color": "#7dff9b", "other_color": "#3a8a4a"},
 ]
 
 DEFAULTS = {
@@ -44,6 +43,7 @@ DEFAULTS = {
     "prev_rows": 1, "next_rows": 1, "scroll_speed": 0.1, "offset_ms": 0,
     "bg_color": "#00ff00", "bg_mode": "green", "max_chars": 10,
     "click_through": False,
+    "karaoke": False, "karaoke_color": "#ff4d4d",
 }
 
 
@@ -91,6 +91,7 @@ class Api:
     def __init__(self):
         self.lock = threading.Lock()
         self.cfg = dict(DEFAULTS)
+        self._migrated = False
         self._load_config()
         self._console_window = None
         self._overlay_window = None
@@ -105,7 +106,7 @@ class Api:
         self._spawn_worker()
         threading.Thread(target=self._watchdog, daemon=True).start()
         atexit.register(self._kill_worker)
-        if not os.path.exists(CONFIG_PATH):
+        if self._migrated or not os.path.exists(CONFIG_PATH):
             self._save_config()
 
     def _load_config(self):
@@ -119,6 +120,12 @@ class Api:
             with open(path, "r", encoding="utf-8") as f:
                 saved = json.load(f)
             self.cfg.update({k: saved[k] for k in DEFAULTS if k in saved})
+            # 旧版把「KTV逐字」当作一种皮肤；现在拆成独立开关，配色回到默认预设
+            if saved.get("skin") == "karaoke":
+                self.cfg["skin"] = "default"
+                if "karaoke" not in saved:
+                    self.cfg["karaoke"] = True
+                self._migrated = True
             if "font_family" not in saved:
                 legacy_font = saved.get("cur_font_family") or saved.get("other_font_family")
                 if legacy_font:
@@ -191,12 +198,13 @@ class Api:
             return "[]"
 
     def set_skin(self, name):
+        sk = next((s for s in SKINS if s["id"] == name), None)
+        if not sk:
+            return "ok"
         with self.lock:
             self.cfg["skin"] = name
-            sk = next((s for s in SKINS if s["id"] == name), None)
-            if sk:
-                self.cfg["cur_color"] = sk["cur_color"]
-                self.cfg["other_color"] = sk["other_color"]
+            self.cfg["cur_color"] = sk["cur_color"]
+            self.cfg["other_color"] = sk["other_color"]
         self._save_config()
         return "ok"
 
@@ -227,7 +235,32 @@ class Api:
         return self._set("max_chars", max(0, min(80, int(v))))
     def set_click_through(self, on):
         return self._set("click_through", bool(on))
+    def set_karaoke(self, on):
+        return self._set("karaoke", bool(on))
+    def set_karaoke_color(self, v):
+        v = str(v or "")
+        if re.match(r'^#[0-9a-fA-F]{6}$', v):
+            return self._set("karaoke_color", v)
+        return "ok"
     def set_overlay_size(self, w, h):
+        return "ok"
+
+    def minimize_console(self):
+        w = self._console_window
+        if w is not None:
+            try:
+                w.minimize()
+            except Exception:
+                pass
+        return "ok"
+
+    def close_console(self):
+        w = self._console_window
+        if w is not None:
+            try:
+                w.destroy()
+            except Exception:
+                pass
         return "ok"
 
     def start_overlay(self):
@@ -361,9 +394,10 @@ def main():
     console_url = Path(os.path.join(PUBLIC_DIR, "console.html")).as_uri()
 
     console = webview.create_window(
-        "抖音直播伴侣-个性化歌唱（酷狗版）", console_url,
-        width=460, height=780, x=30, y=30,
-        resizable=True, js_api=api,
+        "简流 个性化歌词（酷狗版）v0.9 公测", console_url,
+        width=1280, height=900,
+        frameless=True, easy_drag=False, resizable=False,
+        js_api=api,
     )
     api._console_window = console
 
@@ -560,7 +594,7 @@ def run_overlay(parent_pid=None):
     url = Path(os.path.join(PUBLIC_DIR, "overlay.html")).as_uri()
 
     win = webview.create_window(
-        "个性化歌唱 · 歌词浮窗", url,
+        "简流 个性化歌词 · 歌词浮窗", url,
         width=900, height=300, x=80, y=380,
         frameless=True, transparent=True, easy_drag=True,
         resizable=False, on_top=True, js_api=api,

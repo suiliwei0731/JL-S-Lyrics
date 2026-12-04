@@ -19,8 +19,14 @@ kugou/build/pyinstaller/
 kugou/build/webview2/
 kugou/release/
 
+# 内部资料（不公开）
+抖音直播伴侣-个性化歌词_PRD.md
+抖音直播伴侣-个性化歌词_项目计划书.md
+design/
+
 # IDE / 系统
 .vscode/
 .idea/
+.trae/
 Thumbs.db
 Desktop.ini

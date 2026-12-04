@@ -1,4 +1,4 @@
-﻿# 抖音直播伴侣-个性化歌唱（酷狗版）离线打包脚本
+﻿# 简流 个性化歌词（酷狗版）离线打包脚本
 # 用法：powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1 [-RebuildRuntime]
 # 产物：
 #   kugou\dist\DouyinLiveSing-Kugou\
