@@ -215,11 +215,9 @@
     return idx;
   }
 
-  // 扇形模式：以文字行的对齐侧为圆心旋转整行，越远离当前行角度越大。
-  // 左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；
-  // 居中与平行模式一致（不旋转）。
-  // 每行角度不是固定值：相邻行间距（上下歌词字号 × 1.25 + 行距）越大，
-  // 弧线越平缓，角度越小；默认设置（字号 30 / 行距 14）下为 6°。
+  // 扇形模式：所有行围绕同一个圆心旋转。圆心固定在对齐侧、当前行垂直中心的高度
+  // （左对齐在左侧、右对齐在右侧），所以行离当前行越远，旋转角越大、位置也越向外。
+  // 每行角度由行距与上下字号决定：间距越大，弧线越平缓。
   function fanStep(s) {
     const size = Math.max(12, Number(s.other_size) || 30);
     const gap = Math.max(0, Number(s.line_gap) || 0);
@@ -227,15 +225,65 @@
     const base = 30 * 1.25 + 14;
     return Math.min(14, Math.max(2, 6 * base / Math.max(1, spacing)));
   }
-  function applyFanAngle(el, d, s) {
-    if (s.lyric_mode !== 'fan' || s.align === 'center' || d === 0) {
-      el.style.transform = '';
-      el.style.transformOrigin = '';
+
+  // 用隐藏测量盒量出每一行的最终布局位置（字号过渡期间 offsetHeight 是中间值）
+  function fanGeometry(end) {
+    const box = document.createElement('div');
+    box.className = 'measure-box';
+    box.style.width = Math.max(40, (window.innerWidth || 0) - 80) + 'px';
+    for (let i = 0; i <= end; i++) {
+      const src = list.children[i];
+      if (!src) break;
+      const c = src.cloneNode(true);
+      c.classList.remove('off');
+      box.appendChild(c);
+    }
+    stage.appendChild(box);
+    const geo = [];
+    for (let i = 0; i < box.children.length; i++) {
+      const el = box.children[i];
+      geo.push({ top: el.offsetTop, h: el.offsetHeight });
+    }
+    stage.removeChild(box);
+    return geo;
+  }
+
+  function clearFan(el) {
+    el.style.transform = '';
+    el.style.transformOrigin = '';
+  }
+
+  function applyFan(idx, next, s) {
+    const children = list.children;
+    if (s.lyric_mode !== 'fan' || s.align === 'center') {
+      for (let i = 0; i < children.length; i++) clearFan(children[i]);
       return;
     }
-    el.style.transformOrigin = (s.align === 'right') ? 'right center' : 'left center';
-    const angle = ((s.align === 'right') ? -d : d) * fanStep(s);
-    el.style.transform = 'rotate(' + angle + 'deg)';
+    const stepDeg = fanStep(s);
+    const stepRad = stepDeg * Math.PI / 180;
+    const other = Math.max(12, Number(s.other_size) || 30);
+    const gap = Math.max(0, Number(s.line_gap) || 0);
+    const spacing = other * 1.25 + gap;
+    const R = Math.min(6000, Math.max(60, spacing / Math.max(0.01, stepRad)));
+    const last = Math.min(children.length - 1, idx + Math.max(0, next));
+    const geo = fanGeometry(last);
+    if (!geo[idx]) return;
+    const cy = geo[idx].top + geo[idx].h / 2;   // 固定的圆心高度
+    const right = s.align === 'right';
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      const d = i - idx;
+      const g = geo[i];
+      if (!g || d === 0) { clearFan(el); continue; }
+      const phi = d * stepRad;
+      const baseY = g.top + g.h / 2;
+      const dy = (cy + R * Math.sin(phi)) - baseY;      // 沿圆弧落位
+      const dx = (right ? 1 : -1) * R * (1 - Math.cos(phi));
+      const rot = (right ? -d : d) * stepDeg;
+      el.style.transformOrigin = right ? 'right center' : 'left center';
+      el.style.transform = 'translate(' + dx.toFixed(2) + 'px,' +
+        dy.toFixed(2) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
+    }
   }
 
   function updateClasses(idx, prev, next, s) {
@@ -252,7 +300,6 @@
       const dist = Math.abs(i - idx);
       const size = dist === 0 ? cur : Math.max(12, other - 12 * (dist - 1));
       el.style.fontSize = size + 'px';
-      applyFanAngle(el, i - idx, s);
       // 只有「已播 prev 行 ~ 预备 next 行」参与绘制，其余行隐藏但保留布局占位
       const visible = i >= start && i <= end;
       if (!visible) el.classList.add('off');
@@ -262,6 +309,8 @@
         el.classList.add('other');
       }
     }
+    // 字号定好后再按固定圆心重排扇形位置
+    applyFan(idx, next, s);
   }
 
   /* ==========================================================

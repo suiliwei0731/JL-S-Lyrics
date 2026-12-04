@@ -1325,14 +1325,6 @@
       const dist = Math.abs(i - idx);
       const size = dist === 0 ? cur : Math.max(12, other - 12 * (dist - 1));
       el.style.fontSize = (size * scale).toFixed(1) + 'px';
-      // 扇形旋转与浮窗保持一致：以对齐侧为圆心，越远角度越大
-      el.style.transform = '';
-      el.style.transformOrigin = '';
-      if (s.lyric_mode === 'fan' && (s.align || 'left') !== 'center' && dist > 0) {
-        el.style.transformOrigin = s.align === 'right' ? 'right center' : 'left center';
-        const angle = (s.align === 'right' ? -1 : 1) * (i - idx) * fanStep;
-        el.style.transform = 'rotate(' + angle + 'deg)';
-      }
       el.classList.remove('current', 'other', 'off');
       if (i === idx) {
         el.classList.add('current');
@@ -1340,6 +1332,37 @@
         // 窗口外的行也保持 other 字号，只隐藏；入场时不会从默认字号缩放
         el.classList.add('other');
         if (i < start || i > end) el.classList.add('off');
+      }
+    }
+    // 扇形与浮窗一致：所有行围绕同一个固定圆心排布
+    const fanOn = s.lyric_mode === 'fan' && (s.align || 'left') !== 'center';
+    const right = s.align === 'right';
+    if (fanOn) {
+      const stepRad = fanStep * Math.PI / 180;
+      const R = Math.min(6000, Math.max(60, fanSpacing / Math.max(0.01, stepRad))) * scale;
+      const geo = [];
+      for (let i = 0; i < children.length; i++) {
+        geo.push({ top: children[i].offsetTop, h: children[i].offsetHeight });
+      }
+      const cy = geo[idx] ? geo[idx].top + geo[idx].h / 2 : 0;
+      for (let i = 0; i < children.length; i++) {
+        const el = children[i];
+        const d = i - idx;
+        const g = geo[i];
+        if (!g || d === 0) { el.style.transform = ''; el.style.transformOrigin = ''; continue; }
+        const phi = d * stepRad;
+        const baseY = g.top + g.h / 2;
+        const dy = (cy + R * Math.sin(phi)) - baseY;
+        const dx = (right ? 1 : -1) * R * (1 - Math.cos(phi));
+        const rot = (right ? -d : d) * fanStep;
+        el.style.transformOrigin = right ? 'right center' : 'left center';
+        el.style.transform = 'translate(' + dx.toFixed(1) + 'px,' +
+          dy.toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
+      }
+    } else {
+      for (let i = 0; i < children.length; i++) {
+        children[i].style.transform = '';
+        children[i].style.transformOrigin = '';
       }
     }
     const sig = [idx, prev, next, scale.toFixed(3), cur, other,
