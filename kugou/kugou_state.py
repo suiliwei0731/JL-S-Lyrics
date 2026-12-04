@@ -59,6 +59,49 @@ def _get_proc_name(pid):
     return name.value
 
 
+def _get_window_text(win):
+    """读取顶层窗口的 Win32 标题。
+
+    UIA 的 Name 对酷狗主窗口只返回“酷狗音乐”，歌曲名在 Win32 标题里，
+    形如“花粥 - 早起歌 - 酷狗音乐”。GSMTC 元数据可能滞后于切歌，
+    因此当前歌曲优先使用这里的标题。
+    """
+    try:
+        hwnd = win.NativeWindowHandle
+        if hwnd:
+            buf = ctypes.create_unicode_buffer(512)
+            ctypes.windll.user32.GetWindowTextW(hwnd, buf, 512)
+            text = (buf.value or "").strip()
+            if text:
+                return text
+    except Exception:
+        pass
+    try:
+        return (win.Name or "").strip()
+    except Exception:
+        return ""
+
+
+def _parse_window_track(window_text):
+    """从酷狗主窗口标题解析 (title, artist)。
+
+    典型标题：“花粥 - 早起歌 - 酷狗音乐” → (“早起歌”, “花粥”)。
+    解析失败返回空字符串，调用方回退到 GSMTC。
+    """
+    text = (window_text or "").strip()
+    if not text or "酷狗音乐" not in text:
+        return "", ""
+    core = text.replace("酷狗音乐", "").strip(" -–—")
+    if " - " not in core:
+        return "", ""
+    artist, title = core.split(" - ", 1)
+    artist = artist.strip()
+    title = title.strip()
+    if not title:
+        return "", ""
+    return title, artist
+
+
 def _bfs_find(win, predicate, max_nodes=5000):
     q = [win]
     n = 0
@@ -195,27 +238,43 @@ class KugouState:
         if win is not None:
             try:
                 if win.Exists(0, 0):
-                    return win
+                    # 主窗口标题带“歌手 - 歌名 - 酷狗音乐”；只有品牌名的
+                    # 是辅助窗口，不能继续用，否则会读不到歌曲/进度。
+                    text = _get_window_text(win)
+                    if "酷狗音乐" in text and " - " in text:
+                        return win
             except Exception:
                 pass
             self._win = None
+        # 酷狗有多个同进程顶层窗口，必须优先选带当前歌曲标题的主窗口，
+        # 不能拿枚举到的第一个（可能是隐藏辅助窗口，标题为空）。
+        best = None
+        best_score = -1
         try:
             for w in auto.GetRootControl().GetChildren():
                 try:
                     proc = _get_proc_name(w.ProcessId).lower()
-                    title = (w.Name or "").strip()
-                    # 进程名含 kugou 即可；标题兜底只认“酷狗音乐”开头，
-                    # 避免把标题里恰好带“酷狗”的其他窗口（编辑器/网页）误判。
-                    if ("kugou" in proc
-                            or title == "酷狗音乐"
-                            or title.startswith("酷狗音乐")):
-                        self._win = w
-                        return w
+                    uia_name = (w.Name or "").strip()
+                    win_text = _get_window_text(w)
+                    if "kugou" not in proc and "酷狗音乐" not in win_text \
+                            and not uia_name.startswith("酷狗音乐"):
+                        continue
+                    if " - " in win_text and "酷狗音乐" in win_text:
+                        score = 3      # 主窗口，标题里有歌手/歌名
+                    elif "酷狗音乐" in win_text or uia_name.startswith("酷狗音乐"):
+                        score = 2      # 酷狗窗口，但暂无歌曲
+                    else:
+                        score = 1      # 仅进程名命中
+                    if score > best_score:
+                        best, best_score = w, score
+                        if score == 3:
+                            break
                 except Exception:
                     continue
         except Exception:
             pass
-        return None
+        self._win = best
+        return best
 
     def _tick(self):
         # 1) GSMTC 歌名/歌手/状态（系统级媒体会话，与安装路径无关）
@@ -243,6 +302,11 @@ class KugouState:
         u_pos_ms = u_dur_ms = None
         u_playing = None
         win = self._find_window()
+        # 酷狗窗口标题才是与当前播放/进度同源的歌曲信息；GSMTC 可能停留在上一首
+        if win:
+            w_title, w_artist = _parse_window_track(_get_window_text(win))
+            if w_title:
+                g_title, g_artist = w_title, w_artist
         try:
             if win:
                 slider = _bfs_find(win, lambda c: c.ControlTypeName == "SliderControl"
@@ -296,10 +360,12 @@ class KugouState:
                 self._uia_read_time = time.monotonic()
             self.playing = playing
 
-            # 切歌：丢掉上一首的进度锚点，避免新歌沿用旧位置（读不到进度时会很明显）
+            # 切歌：丢掉上一首的进度锚点与歌词，避免新歌沿用旧位置/旧歌词
             if g_title and self._last_title and g_title != self._last_title:
                 self._uia_pos_s = 0.0
                 self._uia_read_time = time.monotonic()
+                self.lines = []
+                self.lyric_status = "searching"
 
             # 切歌检测 → 触发搜歌词（必须在 lock 外触发：_trigger_fetch 会再取 lock，
             # 普通 Lock 不可重入，在锁内调用会死锁）

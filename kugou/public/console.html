@@ -504,28 +504,43 @@
     position: absolute;
     inset: 0;
     z-index: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: calc(var(--line-gap) * .45);
-    padding: 36px 18px 34px;
+    overflow: hidden;
     text-align: var(--align);
     font-family: var(--font-lyric);
     font-weight: 700;
   }
-  .ly { line-height: 1.25; white-space: nowrap; overflow: hidden; }
+  /* 与浮窗同构：所有行保留布局，通过 translateY 平滑滚动到可见窗口 */
+  .preview-list {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    top: 36px;
+    transition: transform var(--speed, .1s) cubic-bezier(.22,.61,.36,1);
+    will-change: transform;
+  }
+  .ly {
+    margin: calc(var(--line-gap) * .5) 0;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    transition: font-size var(--speed, .1s) ease,
+                color 0s,
+                opacity var(--speed, .1s) ease;
+  }
   .ly.other { font-size: var(--other-size); color: var(--other-color); opacity: .82; }
   .ly.current { font-size: var(--cur-size); color: var(--cur-color); }
+  .ly.off { visibility: hidden; }
   .ly .row { display: inline-flex; align-items: center; }
-  .ly .tri { display: inline-block; color: var(--cur-color); font-size: var(--tri-size); margin-right: 9px; line-height: 1; flex-shrink: 0; }
-  .stage.hide-tri .ly .tri { display: none; }
-  .ly.hidden { display: none; }
-  .ly-text { position: relative; display: inline-block; }
+  .ly .tri { display: none; color: var(--cur-color); font-size: var(--tri-size); margin-right: 9px; line-height: 1; flex-shrink: 0; }
+  .ly.current .tri { display: inline-block; }
+  .stage.hide-tri .ly .tri { display: none !important; }
+  .ly .text { position: relative; display: inline-block; }
   /* 预览与浮窗一致：超过单行字数时折行显示（KTV 模式保持整行不折） */
-  .stage.wrap .ly-text {
+  .stage.wrap .ly .row { max-width: min(calc(var(--max-chars) * 1em), 100%); }
+  .stage.wrap .ly .text {
     white-space: normal;
     word-break: break-all;
-    max-width: calc(var(--max-chars) * 1em);
+    min-width: 0;
   }
   .ly .ktv {
     display: none;
@@ -534,12 +549,13 @@
     top: 0;
     z-index: 1;
     height: 100%;
-    width: 52%;
+    width: var(--ktv-pct, 52%);
     overflow: hidden;
     color: var(--ktv-color);
     white-space: nowrap;
     pointer-events: none;
   }
+  .ly .ktv .inner { display: inline-block; white-space: nowrap; }
   .stage.ktv-on .ly.current .ktv { display: block; }
   .stage[data-align="center"] .lyrics { text-align: center; }
   .stage[data-align="right"] .lyrics { text-align: right; }
@@ -699,12 +715,7 @@
               <span class="stage-chip" id="stageBgChip">绿幕</span>
             </div>
             <div class="lyrics" id="lyrics">
-              <div class="ly other" id="lyPrev"><span class="ly-text" id="lyPrevText"></span></div>
-              <div class="ly current" id="lyCur">
-                <span class="row"><span class="tri">▶</span><span class="ly-text"><span id="lyCurBase"></span><span class="ktv"><span id="lyCurKtv"></span></span></span></span>
-              </div>
-              <div class="ly other" id="lyNext1"><span class="ly-text" id="lyNext1Text"></span></div>
-              <div class="ly other" id="lyNext2"><span class="ly-text" id="lyNext2Text"></span></div>
+              <div class="preview-list" id="previewList"></div>
             </div>
             <div class="stage-bottom">
               <span class="legend"><i id="legCur"></i><span id="legCurText">当前 #FFFFFF</span></span>
@@ -1113,6 +1124,76 @@
     return idx < 0 ? 0 : idx;
   }
 
+  let previewSig = '';
+  let previewOffTop = null;
+
+  function buildPreviewList(lines) {
+    const list = $('previewList');
+    list.innerHTML = '';
+    lines.forEach((ln) => {
+      const div = document.createElement('div');
+      div.className = 'ly other';
+      const row = document.createElement('span');
+      row.className = 'row';
+      const tri = document.createElement('span');
+      tri.className = 'tri'; tri.textContent = '▶';
+      const text = document.createElement('span');
+      text.className = 'text';
+      const base = document.createElement('span');
+      base.className = 'base'; base.textContent = ln.text || '';
+      const ktv = document.createElement('span');
+      ktv.className = 'ktv';
+      const inner = document.createElement('span');
+      inner.className = 'inner'; inner.textContent = ln.text || '';
+      ktv.appendChild(inner);
+      text.appendChild(base);
+      text.appendChild(ktv);
+      row.appendChild(tri);
+      row.appendChild(text);
+      div.appendChild(row);
+      list.appendChild(div);
+    });
+    previewOffTop = null;
+  }
+
+  function renderPreviewRows(s, lines, idx) {
+    const list = $('previewList');
+    const children = list.children;
+    if (!children.length) return;
+    const prev = Math.max(0, Math.min(3, Number(s.prev_rows) || 0));
+    const next = Math.max(0, Math.min(3, Number(s.next_rows) || 0));
+    const start = Math.max(0, idx - prev);
+    const end = Math.min(children.length - 1, idx + next);
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      el.classList.remove('current', 'other', 'off');
+      if (i < start || i > end) el.classList.add('off');
+      else if (i === idx) el.classList.add('current');
+      else el.classList.add('other');
+    }
+    const first = children[start];
+    const last = children[end];
+    // 可见窗口垂直居中，避免预览都挤在顶部
+    const viewport = $('lyrics');
+    const span = (last.offsetTop + last.offsetHeight) - first.offsetTop;
+    const top = Math.max(36, Math.round((viewport.clientHeight - span) / 2 + 6));
+    if (list.dataset.top !== String(top)) {
+      list.dataset.top = String(top);
+      list.style.top = top + 'px';
+    }
+    const y = -first.offsetTop;
+    if (previewOffTop === null || Math.abs(previewOffTop - y) > 0.5) {
+      previewOffTop = y;
+      list.style.transform = 'translateY(' + y + 'px)';
+    }
+    const line = lines[idx];
+    let pct = 52;
+    if (line && line.end_ms > line.start_ms) {
+      pct = (livePos(s) - line.start_ms) / (line.end_ms - line.start_ms) * 100;
+    }
+    $('stage').style.setProperty('--ktv-pct', Math.max(0, Math.min(100, pct)).toFixed(1) + '%');
+  }
+
   function updatePreview(s) {
     const st = $('stage');
     st.style.setProperty('--cur-color', s.cur_color || '#ffffff');
@@ -1124,6 +1205,7 @@
     st.style.setProperty('--ktv-color', s.karaoke_color || '#ff4d4d');
     const maxChars = Number(s.max_chars) || 0;
     st.style.setProperty('--max-chars', maxChars);
+    st.style.setProperty('--speed', (Number(s.scroll_speed) || 0.1).toFixed(2) + 's');
     st.dataset.align = s.align || 'left';
     st.classList.toggle('hide-tri', !s.triangle);
     st.classList.toggle('ktv-on', !!s.karaoke);
@@ -1132,27 +1214,26 @@
     st.style.backgroundColor = s.bg_mode === 'green' ? (s.bg_color || '#00ff00') : '';
     st.style.fontFamily = '"' + (s.font_family || 'SimHei') + '", "Microsoft YaHei UI", sans-serif';
 
-    let prev = '', cur = '', n1 = '', n2 = '';
-    const lines = s.lines || [];
-    if (lines.length) {
-      const idx = previewIndex(lines, livePos(s));
-      prev = idx > 0 ? (lines[idx - 1].text || '') : '';
-      cur = (lines[idx] && lines[idx].text) || '';
-      n1 = (lines[idx + 1] && lines[idx + 1].text) || '';
-      n2 = (lines[idx + 2] && lines[idx + 2].text) || '';
+    const realLines = (s.lines && s.lines.length) ? s.lines : null;
+    if (realLines) {
+      const sig = [s.title, s.artist, realLines.length,
+                   realLines[0].text, realLines[realLines.length - 1].text].join('|');
+      if (sig !== previewSig) {
+        previewSig = sig;
+        buildPreviewList(realLines);
+      }
+      renderPreviewRows(s, realLines, previewIndex(realLines, livePos(s)));
     } else {
-      prev = SAMPLE.prev; cur = SAMPLE.cur; n1 = SAMPLE.next1; n2 = SAMPLE.next2;
+      const sample = [
+        { text: SAMPLE.prev }, { text: SAMPLE.cur },
+        { text: SAMPLE.next1 }, { text: SAMPLE.next2 },
+      ];
+      if (previewSig !== 'sample') {
+        previewSig = 'sample';
+        buildPreviewList(sample);
+      }
+      renderPreviewRows(s, sample, 1);
     }
-    if (!cur) cur = '等待播放…';
-
-    $('lyPrevText').textContent = prev;
-    $('lyPrev').classList.toggle('hidden', !prev || Number(s.prev_rows) < 1);
-    $('lyCurBase').textContent = cur;
-    $('lyCurKtv').textContent = cur;
-    $('lyNext1Text').textContent = n1;
-    $('lyNext1').classList.toggle('hidden', !n1 || Number(s.next_rows) < 1);
-    $('lyNext2Text').textContent = n2;
-    $('lyNext2').classList.toggle('hidden', !n2 || Number(s.next_rows) < 2);
 
     const match = PRESETS.find(p =>
       p.cur.toLowerCase() === String(s.cur_color).toLowerCase() &&

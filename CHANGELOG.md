@@ -23,6 +23,8 @@
 - 统一版本号、产品名、安装包显示名和文档描述
 - 封装与安装目录统一为 `TiktokLiveBroadcast-PersonalizedLyricsTool`，与仓库名对齐
 - 旧数据目录 `%LOCALAPPDATA%\DouyinLiveSing\Kugou` 与 `%LOCALAPPDATA%\GCLyrics` 自动迁移到新目录
+- 当前歌曲改为优先读取酷狗主窗口标题，避免 GSMTC 停留在上一首时歌名/歌词与酷狗不一致；切歌时清空旧歌词
+- 控制台歌词预览改为与浮窗同构的窗口列表，滚动速度、单行字数折行和 KTV 扫光进度在预览中同步生效
 - 打包脚本、NSIS 安装脚本与 WebView2 运行库命名同步更新
 
 ### 当前限制（公测）
