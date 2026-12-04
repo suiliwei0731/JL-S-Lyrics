@@ -919,7 +919,7 @@
               </div>
             </div>
           </div>
-          <p class="hint">扇形按对齐方向收拢：左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；居中与平行一致。</p>
+          <p class="hint">扇形按对齐方向收拢：左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；居中与平行一致。行距与上下字号越大，弧线越平缓。</p>
 
           <div class="switch-row">
             <div class="switch-copy">
@@ -1317,6 +1317,9 @@
     const end = Math.min(children.length - 1, idx + next);
     const cur = Number(s.cur_size) || 64;
     const other = Math.max(12, Number(s.other_size) || 30);
+    // 与浮窗一致：行距 / 上下字号越大，扇形越平缓（默认设置下为 6°/行）
+    const fanSpacing = other * 1.25 + Math.max(0, Number(s.line_gap) || 0);
+    const fanStep = Math.min(14, Math.max(2, 6 * (30 * 1.25 + 14) / Math.max(1, fanSpacing)));
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
       const dist = Math.abs(i - idx);
@@ -1327,7 +1330,7 @@
       el.style.transformOrigin = '';
       if (s.lyric_mode === 'fan' && (s.align || 'left') !== 'center' && dist > 0) {
         el.style.transformOrigin = s.align === 'right' ? 'right center' : 'left center';
-        const angle = (s.align === 'right' ? -1 : 1) * (i - idx) * 6;
+        const angle = (s.align === 'right' ? -1 : 1) * (i - idx) * fanStep;
         el.style.transform = 'rotate(' + angle + 'deg)';
       }
       el.classList.remove('current', 'other', 'off');
