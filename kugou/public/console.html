@@ -919,7 +919,7 @@
               </div>
             </div>
           </div>
-          <p class="hint">扇形按对齐方向收拢：左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；居中与平行一致。行距与上下字号越大，弧线越平缓。</p>
+          <p class="hint">扇形按对齐方向收拢：左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；居中与平行一致。半径与行距成反比：行距越大弧越弯，行距越小弧越平。</p>
 
           <div class="switch-row">
             <div class="switch-copy">
@@ -1317,9 +1317,10 @@
     const end = Math.min(children.length - 1, idx + next);
     const cur = Number(s.cur_size) || 64;
     const other = Math.max(12, Number(s.other_size) || 30);
-    // 与浮窗一致：行距 / 上下字号越大，扇形越平缓（默认设置下为 3°/行）
-    const fanSpacing = other * 1.25 + Math.max(0, Number(s.line_gap) || 0);
-    const fanStep = Math.min(7, Math.max(1, 3 * (30 * 1.25 + 14) / Math.max(1, fanSpacing)));
+    // 与浮窗一致：半径与行距成反比（行距越大弧越弯，行距越小弧越平）
+    const fanGap = Math.max(0, Number(s.line_gap) || 0);
+    const fanSpacing = other * 1.25 + fanGap;
+    const fanR = Math.min(20000, Math.max(300, 219250 / Math.max(1, fanGap)));
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
       const dist = Math.abs(i - idx);
@@ -1338,8 +1339,9 @@
     const fanOn = s.lyric_mode === 'fan' && (s.align || 'left') !== 'center';
     const right = s.align === 'right';
     if (fanOn) {
-      const stepRad = fanStep * Math.PI / 180;
-      const R = Math.min(12000, Math.max(120, fanSpacing / Math.max(0.01, stepRad))) * scale;
+      const stepRad = Math.min(15, Math.max(0.1, (fanSpacing / fanR) * 180 / Math.PI)) * Math.PI / 180;
+      const fanDeg = stepRad * 180 / Math.PI;
+      const R = fanR * scale;
       const geo = [];
       for (let i = 0; i < children.length; i++) {
         geo.push({ top: children[i].offsetTop, h: children[i].offsetHeight });
@@ -1354,7 +1356,7 @@
         const baseY = g.top + g.h / 2;
         const dy = (cy + R * Math.sin(phi)) - baseY;
         const dx = (right ? 1 : -1) * R * (1 - Math.cos(phi));
-        const rot = (right ? -d : d) * fanStep;
+        const rot = (right ? -d : d) * fanDeg;
         el.style.transformOrigin = right ? 'right center' : 'left center';
         el.style.transform = 'translate(' + dx.toFixed(1) + 'px,' +
           dy.toFixed(1) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
