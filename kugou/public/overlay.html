@@ -44,7 +44,10 @@
     font-weight: bold;
     white-space: nowrap;
     overflow: hidden;
-    transition: font-size var(--speed) ease, color var(--speed) ease, opacity var(--speed) ease;
+    /* 字号与滚动位移共用同一时长和缓动，滚行才是一个整体动作 */
+    transition: font-size var(--speed) cubic-bezier(.22,.61,.36,1),
+                opacity var(--speed) ease,
+                color 0s;
   }
   /* 三角相对整段文字垂直居中（折行时居中于多行中间，而不是第一行） */
   .line .row { display: inline-flex; align-items: center; justify-content: flex-start; }
@@ -53,9 +56,8 @@
   #stage.wrap .line .text {
     white-space: normal;
     word-break: break-all;
-    max-width: calc(var(--max-chars) * 1em);
+    max-width: calc(var(--max-chars) * 1em + 2px);
   }
-  #stage.wrap.ktv-on .line .text { white-space: nowrap; max-width: none; }
   /* 三角：内联在当前行 row 里，与文字一体对齐（左中右自动跟随 align） */
   .line .tri {
     display: none;
@@ -69,28 +71,38 @@
   #stage.hide-tri .line .tri { display: none !important; }
   .text { display: inline-block; position: relative; }
 
-  /* 当前行：进入时颜色即刻切换，只有字号做慢速过渡 */
+  /* 当前行 */
   .line.current {
     font-family: var(--font);
     font-size: var(--cur-size);
     color: var(--cur-color);
-    transition: font-size var(--speed) ease, color 0s;
   }
 
-  /* 其他行：离开时先变颜色，再让字号慢慢缩小 */
+  /* 其他行 */
   .line.other {
     font-family: var(--font);
     font-size: var(--other-size);
     color: var(--other-color);
-    transition: font-size var(--speed) ease, color 0s, opacity var(--speed) ease;
   }
   .line.other.near { opacity: 0.85; }
   .line.other.far  { opacity: 0.45; }
   .line.other.farther { opacity: 0.2; }
   .line.hidden { display: none; }
   /* 超出可见行范围：保留布局占位（滚动位移不跳），但不绘制。
-     可见行数完全由「行数配置」决定，不再依赖窗口高度裁剪。 */
-  .line.off { visibility: hidden; }
+     可见行数完全由「行数配置」决定，不再依赖窗口高度裁剪。
+     离场行先把透明度降到 0、动画结束后再隐藏，这样最上面一行会
+     跟着滚动一起淡出，而不是瞬间消失；入场行则从 0 淡入。 */
+  .line.off {
+    opacity: 0;
+    visibility: hidden;
+    transition: font-size var(--speed) cubic-bezier(.22,.61,.36,1),
+                opacity var(--speed) ease,
+                color 0s,
+                visibility 0s linear var(--speed);
+  }
+  /* 切歌/跳转时整体瞬时归位，不播放过渡 */
+  #stage.no-anim .list,
+  #stage.no-anim .line { transition: none !important; }
 
   /* 隐藏测量盒：用真实字体/宽度量出目标行的实际高度（含折行与箭头占位），
      避免估算折行数导致窗口偏矮、下面几行被裁掉。 */
@@ -103,22 +115,6 @@
   }
   .measure-box .line { transition: none !important; }
 
-  /* KTV 整行扫光：.fill 放在 .text 内部，按文本自身宽度填充，
-     与三角、对齐方式无关；所有行默认隐藏，仅开启 KTV 的当前行显示。
-     颜色由 --ktv-color 提供（控制台可调）。 */
-  .line .fill {
-    display: none;
-    position: absolute; left: 0; top: 0; bottom: 0;
-    z-index: 1;
-    overflow: hidden;
-    color: var(--ktv-color, #ff4d4d);
-    width: 0%;
-    transition: width .12s linear;
-    pointer-events: none;
-    white-space: nowrap;
-  }
-  .line .fill .inner { display: inline-block; white-space: nowrap; }
-  #stage.ktv-on .line.current .fill { display: block; }
 </style>
 </head>
 <body>
@@ -133,8 +129,11 @@
   let lastIdx = -999;
   let lastPrev = -1;
   let lastNext = -1;
+  let lastRowSig = '';
+  let lastLayoutSig = '';
 
   function build(lines) {
+    ktvIdx = -1;
     list.innerHTML = '';
     lines.forEach((ln, i) => {
       const div = document.createElement('div');
@@ -147,15 +146,27 @@
       row.appendChild(tri);
       const text = document.createElement('span');
       text.className = 'text';
-      const base = document.createElement('span');
-      base.className = 'base'; base.textContent = ln.text;
-      const fill = document.createElement('span');
-      fill.className = 'fill';
-      const fillInner = document.createElement('span');
-      fillInner.className = 'inner'; fillInner.textContent = ln.text;
-      fill.appendChild(fillInner);
-      text.appendChild(base);
-      text.appendChild(fill);
+      // 逐字/逐词 span：折行时每个字自然换行，KTV 扫光按 span 上色
+      const ws = normalizeWordList(ln);
+      if (ws) {
+        ws.forEach(w => {
+          const sp = document.createElement('span');
+          sp.className = 'w';
+          sp.dataset.start = w.start_ms;
+          sp.dataset.end = w.end_ms;
+          sp.textContent = w.text;
+          text.appendChild(sp);
+        });
+      } else {
+        const sp = document.createElement('span');
+        sp.className = 'w';
+        if (Number.isFinite(ln.start_ms) && Number.isFinite(ln.end_ms)) {
+          sp.dataset.start = ln.start_ms;
+          sp.dataset.end = ln.end_ms;
+        }
+        sp.textContent = ln.text;
+        text.appendChild(sp);
+      }
       row.appendChild(text);
       div.appendChild(row);
       list.appendChild(div);
@@ -175,11 +186,11 @@
     stage.style.setProperty('--line-gap', s.line_gap + 'px');
     stage.style.setProperty('--speed', s.scroll_speed + 's');
     stage.style.setProperty('--tri-size', (s.tri_size || 26) + 'px');
-    const maxChars = Number(s.max_chars) || 0;
+    const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
     stage.style.setProperty('--max-chars', maxChars);
     stage.classList.toggle('ktv-on', !!s.karaoke);
     stage.style.setProperty('--ktv-color', s.karaoke_color || '#ff4d4d');
-    stage.classList.toggle('wrap', maxChars > 0 && !s.karaoke);
+    stage.classList.toggle('wrap', maxChars > 0);
     const transparent = s.bg_mode === 'transparent';
     const bg = transparent ? 'transparent' : (s.bg_color || '#00ff00');
     document.documentElement.style.background = bg;
@@ -199,13 +210,18 @@
     return idx;
   }
 
-  function updateClasses(idx, prev, next) {
+  function updateClasses(idx, prev, next, s) {
     const children = list.children;
     const start = idx - prev;
     const end = idx + next;
+    const cur = Number(s.cur_size) || 64;
+    const floor = Math.max(12, Math.min(cur, Number(s.other_size) || 30));
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
       el.classList.remove('current', 'other', 'near', 'far', 'farther', 'off');
+      // 距离当前行每远一行，字号减 12px，最低到上下歌词字号
+      const size = Math.max(floor, cur - 12 * Math.abs(i - idx));
+      el.style.fontSize = size + 'px';
       // 只有「已播 prev 行 ~ 预备 next 行」参与绘制，其余行隐藏但保留布局占位
       const visible = i >= start && i <= end;
       if (!visible) el.classList.add('off');
@@ -217,16 +233,74 @@
     }
   }
 
-  let lastScrollY = null;
-  function applyScroll(idx, prev) {
+  /* ==========================================================
+   * 滚动位移：只在「切换行」时锁定一次目标位置
+   *
+   * 以前每个轮询（100ms）都读一次 first.offsetTop 再写 transform，
+   * 而字号过渡期间 offsetTop 是不断变化的中间值 —— 目标被反复改写，
+   * 每次都会重新开始一段过渡，看起来就是「一顿一顿地挪 + 放大缩小」。
+   * 现在改成：切换行的瞬间，在隐藏测量盒里按目标字号量出最终位置，
+   * 只写一次 transform，让滚动和字号用同样的时长/缓动一起走完。
+   * ========================================================== */
+  let scrollTargetY = null;      // 已写入的滚动目标
+  let scrollVerifyAt = 0;        // 动画结束后用真实 DOM 校验一次
+  let scrollDirty = false;       // 窗口宽度/DPI 变化后需要按新宽度重新定位
+
+  function contentWidth() {
+    return Math.max(40, (window.innerWidth || 0) - 80);   // .list 左右各 40px 内边距
+  }
+
+  // 目标位移 = 可见首行在「过渡完成后的字号」下的累计高度
+  function measureScrollY(idx, prev) {
+    const first = Math.max(0, idx - prev);
     const children = list.children;
-    if (!children.length || idx < 0) return;
-    const first = children[Math.max(0, idx - prev)];
+    if (!children.length || first <= 0) return 0;
+    const box = document.createElement('div');
+    box.className = 'measure-box';
+    box.style.width = contentWidth() + 'px';
+    for (let i = 0; i <= first; i++) {
+      const c = children[i].cloneNode(true);
+      c.classList.remove('off');
+      box.appendChild(c);
+    }
+    stage.appendChild(box);
+    const el = box.children[first];
+    const y = el ? el.offsetTop : 0;
+    stage.removeChild(box);
+    return y;
+  }
+
+  function scrollSpeedMs() {
+    return Math.max(0, (Number(stateCache && stateCache.scroll_speed) || 0.1) * 1000);
+  }
+
+  function applyScroll(idx, prev, instant) {
+    if (!list.children.length || idx < 0) return;
+    const y = -measureScrollY(idx, prev);
+    if (!instant && scrollTargetY !== null && Math.abs(y - scrollTargetY) < 0.5) return;
+    scrollTargetY = y;
+    if (instant) {
+      stage.classList.add('no-anim');
+      list.style.transform = 'translateY(' + y + 'px)';
+      void list.offsetHeight;
+      requestAnimationFrame(() => stage.classList.remove('no-anim'));
+      scrollVerifyAt = 0;
+      return;
+    }
+    list.style.transform = 'translateY(' + y + 'px)';
+    scrollVerifyAt = performance.now() + scrollSpeedMs() + 80;
+  }
+
+  // 过渡结束后用真实 DOM 校准（字体回退等极端情况下的兜底）
+  function verifyScroll(idx, prev) {
+    const first = list.children[Math.max(0, idx - prev)];
     if (!first) return;
     const y = -first.offsetTop;
-    if (y === lastScrollY) return;
-    lastScrollY = y;
+    if (scrollTargetY !== null && Math.abs(y - scrollTargetY) <= 1) return;
+    scrollTargetY = y;
+    list.style.transition = 'transform .12s ease';
     list.style.transform = 'translateY(' + y + 'px)';
+    setTimeout(() => { list.style.transition = ''; }, 160);
   }
 
   function placeTriangle(idx) {}
@@ -244,12 +318,9 @@
   const SIZE_SLACK = 2;       // 像素余量，避免亚像素舍入裁边
 
   function computeWidth(s) {
-    const maxChars = Number(s.max_chars) || 0;
-    if (maxChars > 0 && !s.karaoke) {
-      const em = Number(s.cur_size) || 64;
-      return Math.max(120, Math.min(2000, Math.ceil((maxChars + 1.2) * em + 88)));
-    }
-    return 0;  // 0 = 保持当前宽度
+    const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
+    const em = Number(s.cur_size) || 64;
+    return Math.max(120, Math.min(2000, Math.ceil((maxChars + 1.5) * em + 100)));
   }
 
   function visibleRange(total, idx, prev, next, extraTop) {
@@ -319,6 +390,7 @@
     if (targetW > 0 && targetW !== lastReqW) {
       lastReqW = targetW;
       fitSig = '';
+      scrollDirty = true;           // 宽度变化会改变折行，滚动位置要按新宽度重算
       widthSettleUntil = now + WIDTH_SETTLE_MS;
       // 先用目标宽度给一个过渡高度，避免等宽度生效的这一小段时间里底部被裁
       const interimSpan = measureSpan(s, idx, prev, next, targetW, true);
@@ -390,16 +462,82 @@
     });
   }
 
+  // 酷狗 KRC 的 words 多数是逐字时间戳。先校验 word 文本能否拼回整行，
+  // 能拼回才按字填色；LRC 或数据不完整时回退到整行进度。
+  function normalizeWordList(ln) {
+    const words = (ln && Array.isArray(ln.words)) ? ln.words : [];
+    const ws = words.filter(w => w && typeof w.text === 'string')
+      .map(w => ({ start_ms: w.start_ms, end_ms: w.end_ms, text: w.text }));
+    if (!ws.length) return null;
+    while (ws.length && !ws[0].text.trim()) ws.shift();
+    while (ws.length && !ws[ws.length - 1].text.trim()) ws.pop();
+    if (!ws.length) return null;
+    ws[0].text = ws[0].text.replace(/^\s+/, '');
+    ws[ws.length - 1].text = ws[ws.length - 1].text.replace(/\s+$/, '');
+    if (ws.map(w => w.text).join('') !== ln.text) return null;
+    return ws;
+  }
+
+  let ktvIdx = -1;
+
+  function clearKtvLine(lineEl) {
+    if (!lineEl) return;
+    lineEl.querySelectorAll('.text .w').forEach(w => {
+      w.style.color = '';
+      w.style.backgroundImage = 'none';
+      w.style.webkitBackgroundClip = '';
+      w.style.backgroundClip = '';
+    });
+  }
+
+  // 逐字/逐词上色：span 自然参与折行，当前字用渐变做平滑扫光
   function updateKaraoke(idx, s, pos) {
-    if (!s.karaoke) return;
+    if (!s.karaoke) {
+      if (ktvIdx >= 0) {
+        clearKtvLine(list.children[ktvIdx]);
+        ktvIdx = -1;
+      }
+      return;
+    }
     const children = list.children;
     if (idx < 0 || idx >= children.length) return;
-    const fill = children[idx].querySelector('.fill');
-    if (!fill) return;
-    const ln = s.lines[idx];
-    const span = ln.end_ms - ln.start_ms;
-    const prog = span > 0 ? Math.min(100, Math.max(0, (pos - ln.start_ms) / span * 100)) : 0;
-    fill.style.width = prog + '%';
+    if (ktvIdx !== idx) {
+      if (ktvIdx >= 0) clearKtvLine(children[ktvIdx]);
+      ktvIdx = idx;
+    }
+    const lineEl = children[idx];
+    const textEl = lineEl.querySelector('.text');
+    if (!textEl) return;
+    const spans = textEl.querySelectorAll('.w');
+    if (!spans.length) return;
+    const ktv = (getComputedStyle(stage).getPropertyValue('--ktv-color') || '#ff4d4d').trim();
+    const base = getComputedStyle(textEl).color;
+    spans.forEach(span => {
+      const st = Number(span.dataset.start);
+      const en = Number(span.dataset.end);
+      if (!Number.isFinite(st) || !Number.isFinite(en)) return;
+      if (pos >= en) {
+        span.style.backgroundImage = 'none';
+        span.style.webkitBackgroundClip = '';
+        span.style.backgroundClip = '';
+        span.style.color = ktv;
+      } else if (pos <= st) {
+        span.style.backgroundImage = 'none';
+        span.style.webkitBackgroundClip = '';
+        span.style.backgroundClip = '';
+        span.style.color = '';
+      } else {
+        const dur = en - st;
+        const p = dur > 0 ? Math.min(1, Math.max(0, (pos - st) / dur)) : 1;
+        const pct = (p * 100).toFixed(1) + '%';
+        span.style.color = 'transparent';
+        span.style.webkitBackgroundClip = 'text';
+        span.style.backgroundClip = 'text';
+        span.style.backgroundImage =
+          'linear-gradient(90deg, ' + ktv + ' 0%, ' + ktv + ' ' + pct +
+          ', ' + base + ' ' + pct + ', ' + base + ' 100%)';
+      }
+    });
   }
 
   function livePos(s) {
@@ -430,17 +568,24 @@
       pywebview.api.set_overlay_size(0, 140);
     }
   }
+  // 影响行高的配置：任一变化都要重新排字号并重新定位滚动目标
+  function layoutSig(s) {
+    return [s.cur_size, s.other_size, s.line_gap, s.max_chars,
+            s.font_family, s.tri_size, s.triangle ? 1 : 0].join('|');
+  }
+
   function render(s) {
     stateCache = s;
     applyVars(s);
     const sig = linesSig(s.lines || []);
     if (sig !== lastSig) {
       lastSig = sig; built = false; lastIdx = -999; lastPrev = -1; lastNext = -1;
-      lastScrollY = null;
+      lastRowSig = ''; lastLayoutSig = '';
+      scrollTargetY = null; scrollVerifyAt = 0;
       fitSig = '';
-      list.style.transition = 'none';
+      stage.classList.add('no-anim');
       list.style.transform = 'translateY(0)';
-      requestAnimationFrame(() => { list.style.transition = ''; });
+      requestAnimationFrame(() => stage.classList.remove('no-anim'));
     }
     if (!s.lines || s.lines.length === 0) {
       let msg = '';
@@ -458,13 +603,27 @@
     const idx = findIdx(s.lines, pos);
     const prev = (s.prev_rows === undefined ? 1 : s.prev_rows);
     const next = (s.next_rows === undefined ? 1 : s.next_rows);
-    if (idx !== lastIdx || prev !== lastPrev || next !== lastNext) {
+    const rowSig = idx + '|' + prev + '|' + next;
+    const lsig = layoutSig(s);
+    if (rowSig !== lastRowSig || lsig !== lastLayoutSig) {
+      // 拖动进度/切歌造成的大跨度跳转直接归位，避免缓慢滑过几十行
+      const jump = Math.abs(idx - lastIdx) > 1;
       lastIdx = idx;
       lastPrev = prev;
       lastNext = next;
-      updateClasses(idx, prev, next);
+      lastRowSig = rowSig;
+      lastLayoutSig = lsig;
+      updateClasses(idx, prev, next, s);
+      applyScroll(idx, prev, jump);
     }
-    applyScroll(idx, prev);
+    if (scrollVerifyAt && performance.now() >= scrollVerifyAt) {
+      scrollVerifyAt = 0;
+      verifyScroll(idx, prev);
+    }
+    if (scrollDirty) {
+      scrollDirty = false;
+      applyScroll(idx, prev, true);
+    }
     placeTriangle(idx);
     updateKaraoke(idx, s, pos);
     scheduleFit(s, idx, prev, next);
@@ -487,8 +646,13 @@
   setInterval(loop, 100);
   loop();
   let lastResizeFix = 0;
+  let lastWinW = window.innerWidth;
   window.addEventListener('resize', () => {
     placeTriangle(lastIdx);
+    if (window.innerWidth !== lastWinW) {
+      lastWinW = window.innerWidth;
+      scrollDirty = true;      // 宽度变了，折行高度也变了，按新宽度重新定位
+    }
     // 窗口被外部改了尺寸（切换鼠标模式 / 跨屏 DPI 变化）后，视口高度会和
     // 上次算出的不一致，主动重排一次，否则下面几行会一直露不出来。
     const now = performance.now();

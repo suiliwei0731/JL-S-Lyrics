@@ -122,6 +122,7 @@ def _bfs_find(win, predicate, max_nodes=5000):
 
 class KugouState:
     POLL_INTERVAL = 0.5  # 秒
+    GSMTC_TIMEOUT = 1.5  # GSMTC 兜底读取最长等待，避免拖住切歌更新
 
     def __init__(self):
         self.provider = LyricProvider()
@@ -276,19 +277,23 @@ class KugouState:
         self._win = best
         return best
 
-    def _tick(self):
-        # 1) GSMTC 歌名/歌手/状态（系统级媒体会话，与安装路径无关）
+    def _read_gsmtc(self):
+        """读取 GSMTC 会话，只作为窗口标题不可用时的兜底。
+
+        GSMTC 偶发卡住时不能拖住整个采集 tick，否则切歌后要等很久才更新
+        歌名/歌词；这里把超时压到 GSMTC_TIMEOUT。
+        """
         g_title = g_artist = ""
         g_playing = None
         g_session = False
         try:
-            mgr = _await_op(SessionManager.request_async())
+            mgr = _await_op(SessionManager.request_async(), timeout=GSMTC_TIMEOUT)
             for s in mgr.get_sessions():
                 aumid = (s.source_app_user_model_id or "").lower()
                 if "kugou" not in aumid and "酷狗" not in aumid:
                     continue
                 g_session = True
-                props = _await_op(s.try_get_media_properties_async())
+                props = _await_op(s.try_get_media_properties_async(), timeout=GSMTC_TIMEOUT)
                 info = s.get_playback_info()
                 g_title = props.title or ""
                 g_artist = props.artist or ""
@@ -296,17 +301,16 @@ class KugouState:
                 break
         except Exception:
             pass
+        return g_title, g_artist, g_playing, g_session
 
-        # 2) UIA 进度/时长
-        # 优先读进度条 SliderControl（RangeValuePattern 单位 10ms，精度远高于 mm:ss 文本）
+    def _tick(self):
+        # 1) 先读 UIA/窗口标题：窗口标题与进度同源，切歌后应立即更新
         u_pos_ms = u_dur_ms = None
         u_playing = None
+        w_title = w_artist = ""
         win = self._find_window()
-        # 酷狗窗口标题才是与当前播放/进度同源的歌曲信息；GSMTC 可能停留在上一首
         if win:
             w_title, w_artist = _parse_window_track(_get_window_text(win))
-            if w_title:
-                g_title, g_artist = w_title, w_artist
         try:
             if win:
                 slider = _bfs_find(win, lambda c: c.ControlTypeName == "SliderControl"
@@ -336,8 +340,18 @@ class KugouState:
         except Exception:
             pass
 
+        # 2) GSMTC 仅在窗口标题不可用时兜底；有窗口标题就不等它
+        g_title = g_artist = ""
+        g_playing = None
+        g_session = False
+        if not w_title:
+            g_title, g_artist, g_playing, g_session = self._read_gsmtc()
+        else:
+            g_title, g_artist = w_title, w_artist
+
         connected = win is not None or g_session
-        playing = g_playing if g_playing is not None else (u_playing if u_playing is not None else False)
+        playing = g_playing if g_playing is not None else (
+            u_playing if u_playing is not None else self.playing)
 
         # 进度条偶发返回异常值（单位错乱/控件切换）时过滤，避免位置或时长变成离谱数字
         if u_pos_ms is not None and u_pos_ms < 0:

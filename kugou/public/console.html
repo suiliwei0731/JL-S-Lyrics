@@ -523,40 +523,47 @@
     line-height: 1.25;
     white-space: nowrap;
     overflow: hidden;
-    transition: font-size var(--speed, .1s) ease,
+    transition: font-size var(--speed, .1s) cubic-bezier(.22,.61,.36,1),
                 color 0s,
                 opacity var(--speed, .1s) ease;
   }
   .ly.other { font-size: var(--other-size); color: var(--other-color); opacity: .82; }
-  .ly.current { font-size: var(--cur-size); color: var(--cur-color); }
-  .ly.off { visibility: hidden; }
+  .ly.current {
+    font-size: var(--cur-size);
+    color: var(--cur-color);
+  }
+  /* 与浮窗一致：离场行边滚动边淡出，动画结束后再隐藏；入场行从 0 淡入 */
+  .ly.off {
+    opacity: 0;
+    visibility: hidden;
+    transition: font-size var(--speed, .1s) cubic-bezier(.22,.61,.36,1),
+                color 0s,
+                opacity var(--speed, .1s) ease,
+                visibility 0s linear var(--speed, .1s);
+  }
+  .preview-list.no-anim,
+  .preview-list.no-anim .ly { transition: none !important; }
+  /* 隐藏测量盒：按过渡完成后的字号量出滚动目标与可见高度 */
+  .measure-box {
+    position: absolute;
+    left: 0; top: 0;
+    visibility: hidden;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .measure-box .ly { transition: none !important; }
   .ly .row { display: inline-flex; align-items: center; }
   .ly .tri { display: none; color: var(--cur-color); font-size: var(--tri-size); margin-right: 9px; line-height: 1; flex-shrink: 0; }
   .ly.current .tri { display: inline-block; }
   .stage.hide-tri .ly .tri { display: none !important; }
   .ly .text { position: relative; display: inline-block; }
-  /* 预览与浮窗一致：超过单行字数时折行显示（KTV 模式保持整行不折） */
-  .stage.wrap .ly .row { max-width: min(calc(var(--max-chars) * 1em), 100%); }
+  /* 预览与浮窗一致：超过单行字数时折行显示（KTV 开启时也折行） */
   .stage.wrap .ly .text {
     white-space: normal;
     word-break: break-all;
     min-width: 0;
+    max-width: calc(var(--max-chars) * 1em + 2px);
   }
-  .ly .ktv {
-    display: none;
-    position: absolute;
-    left: 0;
-    top: 0;
-    z-index: 1;
-    height: 100%;
-    width: var(--ktv-pct, 52%);
-    overflow: hidden;
-    color: var(--ktv-color);
-    white-space: nowrap;
-    pointer-events: none;
-  }
-  .ly .ktv .inner { display: inline-block; white-space: nowrap; }
-  .stage.ktv-on .ly.current .ktv { display: block; }
   .stage[data-align="center"] .lyrics { text-align: center; }
   .stage[data-align="right"] .lyrics { text-align: right; }
 
@@ -663,7 +670,7 @@
         <img src="JL-S-icon.png" alt="">
       </div>
       <div>
-        <div class="brand-title"><span class="brand-name">简流</span> 个性化歌词<span class="edition">酷狗版</span><span class="model" id="verText">v0.9.0 公测</span></div>
+        <div class="brand-title"><span class="brand-name">简流</span> 个性化歌词<span class="edition">酷狗版</span><span class="model" id="verText">v0.9.1 公测</span></div>
         <div class="brand-sub">公测版 · 抖音直播伴侣 · 实时歌词浮窗</div>
       </div>
     </div>
@@ -720,7 +727,7 @@
             <div class="stage-bottom">
               <span class="legend"><i id="legCur"></i><span id="legCurText">当前 #FFFFFF</span></span>
               <span class="legend"><i id="legOther"></i><span id="legOtherText">上下 #9A9A9A</span></span>
-              <span class="stage-scale">缩放 55%</span>
+              <span class="stage-scale" id="stageScale">缩放 55%</span>
             </div>
           </div>
           <div class="preview-meta">
@@ -842,21 +849,22 @@
             </div>
           </div>
           <div class="setting">
-            <label for="otherSize">字号</label>
+            <label for="otherSize">最小字号</label>
             <div class="control">
-              <input type="range" id="otherSize" min="12" max="80" value="30" aria-label="上下歌词字号">
+              <input type="range" id="otherSize" min="12" max="80" value="30" aria-label="上下歌词最小字号">
               <span class="value" id="otherSizeVal">30</span><span class="unit">px</span>
             </div>
           </div>
+          <p class="hint">相邻行按 12px 依次递减，最低不低于此字号。</p>
 
           <div class="switch-row ktv-row">
             <div class="switch-copy">
-              <span class="switch-title">KTV 扫光</span>
-              <span class="switch-desc">当前行按节奏填充，颜色可调（公测为整行）</span>
+              <span class="switch-title">KTV 逐字扫光</span>
+              <span class="switch-desc">按逐字时间填充，颜色可调</span>
             </div>
             <input type="color" id="ktvColor" value="#ff4d4d" aria-label="KTV 扫光颜色">
             <code class="hex" id="ktvHex">#FF4D4D</code>
-            <button class="ui-switch" id="ktvSwitch" type="button" role="switch" aria-checked="false" aria-label="KTV 扫光"></button>
+            <button class="ui-switch" id="ktvSwitch" type="button" role="switch" aria-checked="false" aria-label="KTV 逐字扫光"></button>
           </div>
         </div>
       </div>
@@ -874,11 +882,11 @@
           <div class="setting">
             <label for="maxChars">单行字数</label>
             <div class="control">
-              <input type="range" id="maxChars" min="0" max="40" value="10" aria-label="单行最大字数">
+              <input type="range" id="maxChars" min="6" max="24" value="10" aria-label="单行最大字数">
               <span class="value" id="maxCharsVal">10字</span><span class="unit">字</span>
             </div>
           </div>
-          <p class="hint">超出后自动折行，不改变歌词时间；0 为不限制。</p>
+          <p class="hint">超出后自动折行，不改变歌词时间；范围 6–24 字。</p>
         </div>
       </div>
     </section>
@@ -1018,7 +1026,7 @@
               typeof window.pywebview.api.get_state === 'function');
   }
   const MOCK_STATE = {
-    version: '0.9.0', skin: 'default',
+    version: '0.9.1', skin: 'default',
     font_family: 'Microsoft YaHei',
     cur_color: '#ffffff', cur_size: 64,
     other_color: '#9a9a9a', other_size: 30,
@@ -1057,6 +1065,8 @@
   }
 
   let S = Object.assign({}, MOCK_STATE);
+  let maxCharsTimer = null;
+  let maxCharsLocalUntil = 0;
 
   function fmt(ms) {
     const t = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -1109,7 +1119,19 @@
   }
 
   /* ---------- 预览 ---------- */
-  const SCALE = 0.55;
+  const MAX_SCALE = 0.7;
+  const MIN_SCALE = 0.16;
+
+  // 预览缩放跟随“单行字数”：实际浮窗宽度按 (字数 + 1.2) * 字号 + 内边距 计算，
+  // 预览按同一比例缩小，保证屏幕上看到的每行字数与实际浮窗一致。
+  function previewScale(s) {
+    const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
+    const cur = Number(s.cur_size) || 64;
+    const actualW = Math.max(120, Math.min(2000, Math.ceil((maxChars + 1.5) * cur + 100)));
+    const avail = stage.clientWidth || 0;
+    if (!avail) return MAX_SCALE;
+    return Math.max(MIN_SCALE, Math.min(MAX_SCALE, avail / actualW));
+  }
 
   function previewIndex(lines, pos) {
     let idx = -1;
@@ -1126,8 +1148,77 @@
 
   let previewSig = '';
   let previewOffTop = null;
+  let previewKtvEl = null;
+
+  function normalizeWordList(ln) {
+    const words = (ln && Array.isArray(ln.words)) ? ln.words : [];
+    const ws = words.filter(w => w && typeof w.text === 'string')
+      .map(w => ({ start_ms: w.start_ms, end_ms: w.end_ms, text: w.text }));
+    if (!ws.length) return null;
+    while (ws.length && !ws[0].text.trim()) ws.shift();
+    while (ws.length && !ws[ws.length - 1].text.trim()) ws.pop();
+    if (!ws.length) return null;
+    ws[0].text = ws[0].text.replace(/^\s+/, '');
+    ws[ws.length - 1].text = ws[ws.length - 1].text.replace(/\s+$/, '');
+    if (ws.map(w => w.text).join('') !== ln.text) return null;
+    return ws;
+  }
+
+  function clearPreviewKtv(lineEl) {
+    if (!lineEl) return;
+    lineEl.querySelectorAll('.text .w').forEach(w => {
+      w.style.color = '';
+      w.style.backgroundImage = 'none';
+      w.style.webkitBackgroundClip = '';
+      w.style.backgroundClip = '';
+    });
+  }
+
+  // 与浮窗一致的逐字/逐词上色；span 折行后仍然按各自时间填充
+  function paintPreviewKaraoke(s, lineEl, pos) {
+    if (!s.karaoke || !lineEl) {
+      if (previewKtvEl) clearPreviewKtv(previewKtvEl);
+      previewKtvEl = null;
+      return;
+    }
+    if (previewKtvEl && previewKtvEl !== lineEl) clearPreviewKtv(previewKtvEl);
+    previewKtvEl = lineEl;
+    const textEl = lineEl.querySelector('.text');
+    if (!textEl) return;
+    const spans = textEl.querySelectorAll('.w');
+    if (!spans.length) return;
+    const ktv = (getComputedStyle($('stage')).getPropertyValue('--ktv-color') || '#ff4d4d').trim();
+    const base = getComputedStyle(textEl).color;
+    spans.forEach(span => {
+      const st = Number(span.dataset.start);
+      const en = Number(span.dataset.end);
+      if (!Number.isFinite(st) || !Number.isFinite(en)) return;
+      if (pos >= en) {
+        span.style.backgroundImage = 'none';
+        span.style.webkitBackgroundClip = '';
+        span.style.backgroundClip = '';
+        span.style.color = ktv;
+      } else if (pos <= st) {
+        span.style.backgroundImage = 'none';
+        span.style.webkitBackgroundClip = '';
+        span.style.backgroundClip = '';
+        span.style.color = '';
+      } else {
+        const dur = en - st;
+        const p = dur > 0 ? Math.min(1, Math.max(0, (pos - st) / dur)) : 1;
+        const pct = (p * 100).toFixed(1) + '%';
+        span.style.color = 'transparent';
+        span.style.webkitBackgroundClip = 'text';
+        span.style.backgroundClip = 'text';
+        span.style.backgroundImage =
+          'linear-gradient(90deg, ' + ktv + ' 0%, ' + ktv + ' ' + pct +
+          ', ' + base + ' ' + pct + ', ' + base + ' 100%)';
+      }
+    });
+  }
 
   function buildPreviewList(lines) {
+    previewKtvEl = null;
     const list = $('previewList');
     list.innerHTML = '';
     lines.forEach((ln) => {
@@ -1139,24 +1230,68 @@
       tri.className = 'tri'; tri.textContent = '▶';
       const text = document.createElement('span');
       text.className = 'text';
-      const base = document.createElement('span');
-      base.className = 'base'; base.textContent = ln.text || '';
-      const ktv = document.createElement('span');
-      ktv.className = 'ktv';
-      const inner = document.createElement('span');
-      inner.className = 'inner'; inner.textContent = ln.text || '';
-      ktv.appendChild(inner);
-      text.appendChild(base);
-      text.appendChild(ktv);
+      const ws = normalizeWordList(ln);
+      if (ws) {
+        ws.forEach(w => {
+          const sp = document.createElement('span');
+          sp.className = 'w';
+          sp.dataset.start = w.start_ms;
+          sp.dataset.end = w.end_ms;
+          sp.textContent = w.text;
+          text.appendChild(sp);
+        });
+      } else {
+        const sp = document.createElement('span');
+        sp.className = 'w';
+        if (Number.isFinite(ln.start_ms) && Number.isFinite(ln.end_ms)) {
+          sp.dataset.start = ln.start_ms;
+          sp.dataset.end = ln.end_ms;
+        }
+        sp.textContent = ln.text || '';
+        text.appendChild(sp);
+      }
       row.appendChild(tri);
       row.appendChild(text);
       div.appendChild(row);
       list.appendChild(div);
     });
     previewOffTop = null;
+    previewScrollSig = '';
+    previewIdx = -999;
   }
 
-  function renderPreviewRows(s, lines, idx) {
+  let previewScrollSig = '';
+  let previewIdx = -999;
+
+  function previewContentWidth() {
+    return Math.max(40, ($('lyrics').clientWidth || 0) - 36);   // .preview-list 左右各 18px
+  }
+
+  // 按「过渡完成后的字号」在隐藏盒里量出首行累计高度和可见窗口高度。
+  // 字号过渡期间直接读 offsetTop 会拿到中间值，滚动目标会被反复改写。
+  function measurePreviewLayout(start, end) {
+    const list = $('previewList');
+    const children = list.children;
+    if (!children.length) return { y: 0, span: 0 };
+    const box = document.createElement('div');
+    box.className = 'measure-box';
+    box.style.width = previewContentWidth() + 'px';
+    for (let i = 0; i <= end; i++) {
+      const c = children[i].cloneNode(true);
+      c.classList.remove('off');
+      box.appendChild(c);
+    }
+    const host = $('lyrics');
+    host.appendChild(box);
+    const fe = box.children[start];
+    const le = box.children[end];
+    const y = fe ? fe.offsetTop : 0;
+    const span = (fe && le) ? (le.offsetTop + le.offsetHeight - fe.offsetTop) : 0;
+    host.removeChild(box);
+    return { y: y, span: span };
+  }
+
+  function renderPreviewRows(s, lines, idx, scale) {
     const list = $('previewList');
     const children = list.children;
     if (!children.length) return;
@@ -1164,52 +1299,60 @@
     const next = Math.max(0, Math.min(3, Number(s.next_rows) || 0));
     const start = Math.max(0, idx - prev);
     const end = Math.min(children.length - 1, idx + next);
+    const cur = Number(s.cur_size) || 64;
+    const floor = Math.max(12, Math.min(cur, Number(s.other_size) || 30));
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
+      const size = Math.max(floor, cur - 12 * Math.abs(i - idx));
+      el.style.fontSize = (size * scale).toFixed(1) + 'px';
       el.classList.remove('current', 'other', 'off');
-      if (i < start || i > end) el.classList.add('off');
-      else if (i === idx) el.classList.add('current');
-      else el.classList.add('other');
+      if (i === idx) {
+        el.classList.add('current');
+      } else {
+        // 窗口外的行也保持 other 字号，只隐藏；入场时不会从默认字号缩放
+        el.classList.add('other');
+        if (i < start || i > end) el.classList.add('off');
+      }
     }
-    const first = children[start];
-    const last = children[end];
-    // 可见窗口垂直居中，避免预览都挤在顶部
-    const viewport = $('lyrics');
-    const span = (last.offsetTop + last.offsetHeight) - first.offsetTop;
-    const top = Math.max(36, Math.round((viewport.clientHeight - span) / 2 + 6));
-    if (list.dataset.top !== String(top)) {
+    const sig = [idx, prev, next, scale.toFixed(3), cur, floor,
+                 s.line_gap, s.max_chars, s.font_family].join('|');
+    if (sig !== previewScrollSig) {
+      const jump = Math.abs(idx - previewIdx) > 1;
+      previewScrollSig = sig;
+      previewIdx = idx;
+      const measured = measurePreviewLayout(start, end);
+      previewOffTop = -measured.y;
+      if (jump) list.classList.add('no-anim');
+      list.style.transform = 'translateY(' + previewOffTop + 'px)';
+      // 可见窗口垂直居中，避免预览都挤在顶部
+      const viewport = $('lyrics');
+      const top = Math.max(36, Math.round((viewport.clientHeight - measured.span) / 2 + 6));
       list.dataset.top = String(top);
       list.style.top = top + 'px';
+      if (jump) requestAnimationFrame(() => list.classList.remove('no-anim'));
     }
-    const y = -first.offsetTop;
-    if (previewOffTop === null || Math.abs(previewOffTop - y) > 0.5) {
-      previewOffTop = y;
-      list.style.transform = 'translateY(' + y + 'px)';
-    }
-    const line = lines[idx];
-    let pct = 52;
-    if (line && line.end_ms > line.start_ms) {
-      pct = (livePos(s) - line.start_ms) / (line.end_ms - line.start_ms) * 100;
-    }
-    $('stage').style.setProperty('--ktv-pct', Math.max(0, Math.min(100, pct)).toFixed(1) + '%');
+    paintPreviewKaraoke(s, children[idx], livePos(s));
   }
 
   function updatePreview(s) {
     const st = $('stage');
+    const scale = previewScale(s);
+    const scaleEl = $('stageScale');
+    if (scaleEl) scaleEl.textContent = '缩放 ' + Math.round(scale * 100) + '%';
     st.style.setProperty('--cur-color', s.cur_color || '#ffffff');
     st.style.setProperty('--other-color', s.other_color || '#9a9a9a');
-    st.style.setProperty('--cur-size', ((Number(s.cur_size) || 64) * SCALE).toFixed(1) + 'px');
-    st.style.setProperty('--other-size', ((Number(s.other_size) || 30) * SCALE).toFixed(1) + 'px');
-    st.style.setProperty('--line-gap', (Number(s.line_gap) || 0) + 'px');
-    st.style.setProperty('--tri-size', ((Number(s.tri_size) || 26) * SCALE).toFixed(1) + 'px');
+    st.style.setProperty('--cur-size', ((Number(s.cur_size) || 64) * scale).toFixed(1) + 'px');
+    st.style.setProperty('--other-size', ((Number(s.other_size) || 30) * scale).toFixed(1) + 'px');
+    st.style.setProperty('--line-gap', ((Number(s.line_gap) || 0) * scale).toFixed(1) + 'px');
+    st.style.setProperty('--tri-size', ((Number(s.tri_size) || 26) * scale).toFixed(1) + 'px');
     st.style.setProperty('--ktv-color', s.karaoke_color || '#ff4d4d');
-    const maxChars = Number(s.max_chars) || 0;
+    const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
     st.style.setProperty('--max-chars', maxChars);
     st.style.setProperty('--speed', (Number(s.scroll_speed) || 0.1).toFixed(2) + 's');
     st.dataset.align = s.align || 'left';
     st.classList.toggle('hide-tri', !s.triangle);
     st.classList.toggle('ktv-on', !!s.karaoke);
-    st.classList.toggle('wrap', maxChars > 0 && !s.karaoke);
+    st.classList.toggle('wrap', maxChars > 0);
     st.classList.toggle('green', s.bg_mode === 'green');
     st.style.backgroundColor = s.bg_mode === 'green' ? (s.bg_color || '#00ff00') : '';
     st.style.fontFamily = '"' + (s.font_family || 'SimHei') + '", "Microsoft YaHei UI", sans-serif';
@@ -1222,7 +1365,7 @@
         previewSig = sig;
         buildPreviewList(realLines);
       }
-      renderPreviewRows(s, realLines, previewIndex(realLines, livePos(s)));
+      renderPreviewRows(s, realLines, previewIndex(realLines, livePos(s)), scale);
     } else {
       const sample = [
         { text: SAMPLE.prev }, { text: SAMPLE.cur },
@@ -1232,7 +1375,7 @@
         previewSig = 'sample';
         buildPreviewList(sample);
       }
-      renderPreviewRows(s, sample, 1);
+      renderPreviewRows(s, sample, 1, scale);
     }
 
     const match = PRESETS.find(p =>
@@ -1299,6 +1442,25 @@
   }
 
   function syncUI(s) {
+    // 正在拖动的控件以本地值为准，避免 300ms 轮询用旧值把它拉回去造成闪烁
+    const ae = document.activeElement;
+    const val = id => Number($(id).value);
+    if (ae === $('maxChars') || Date.now() < maxCharsLocalUntil) {
+      s.max_chars = Math.max(6, Math.min(24, val('maxChars')));
+    }
+    if (ae === $('curSize')) s.cur_size = val('curSize');
+    if (ae === $('otherSize')) s.other_size = val('otherSize');
+    if (ae === $('triSize')) s.tri_size = val('triSize');
+    if (ae === $('lineGap')) s.line_gap = val('lineGap');
+    if (ae === $('scrollSpeed')) s.scroll_speed = val('scrollSpeed') / 100;
+    if (ae === $('offsetRange') || ae === $('offsetNum')) {
+      s.offset_ms = Math.max(-3000, Math.min(3000, Number($('offsetRange').value) || 0));
+    }
+    if (ae === $('curColor')) s.cur_color = $('curColor').value;
+    if (ae === $('otherColor')) s.other_color = $('otherColor').value;
+    if (ae === $('ktvColor')) s.karaoke_color = $('ktvColor').value;
+    if (ae === $('bgColor')) s.bg_color = $('bgColor').value;
+    if (ae === $('curFont')) s.font_family = $('curFont').value;
     S = Object.assign({}, S, s);
 
     const playing = !!s.playing;
@@ -1306,7 +1468,7 @@
     $('artist').textContent = s.artist || '';
     $('liveText').textContent = playing ? '播放中' : '已暂停';
     $('lamp').classList.toggle('off', !playing);
-    $('verText').textContent = 'v' + (s.version || '0.9.0') + ' 公测';
+    $('verText').textContent = 'v' + (s.version || '0.9.1') + ' 公测';
 
     const pos = livePos(S);
     const dur = Number(s.duration_ms) || 0;
@@ -1336,8 +1498,8 @@
     syncRange('lineGap', s.line_gap, 'lineGapVal');
     syncRange('scrollSpeed', Math.round((Number(s.scroll_speed) || 0.1) * 100),
       'scrollSpeedVal', v => (v / 100).toFixed(2));
-    const mc = Number(s.max_chars) || 0;
-    syncRange('maxChars', mc, 'maxCharsVal', v => v > 0 ? v + '字' : '不限');
+    const mc = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
+    syncRange('maxChars', mc, 'maxCharsVal', v => v + '字');
 
     syncColor('curColor', s.cur_color);
     syncColor('otherColor', s.other_color);
@@ -1425,8 +1587,11 @@
   }, v => (v / 100).toFixed(2));
   bindRange('maxChars', 'maxCharsVal', v => {
     S.max_chars = v;
-    call('set_max_chars', v);
-  }, v => v > 0 ? v + '字' : '不限');
+    maxCharsLocalUntil = Date.now() + 800;
+    // 本地预览立即跟随；写配置/浮窗窗口防抖，避免拖动时反复改宽高
+    clearTimeout(maxCharsTimer);
+    maxCharsTimer = setTimeout(() => call('set_max_chars', v), 120);
+  }, v => v + '字');
 
   bindColor('curColor', v => {
     S.cur_color = v;

@@ -25,7 +25,19 @@ from app_paths import (
     CONFIG_PATH, STATE_PATH, CMD_PATH, WORKER_LOG,
 )
 
-VERSION = "0.9.0"
+VERSION = "0.9.1"
+
+# 窗口/任务栏图标：放在 public 下，源码运行与打包后都能直接读到
+ICON_PATH = os.path.join(PUBLIC_DIR, "app.ico")
+
+
+def _set_app_user_model_id(suffix):
+    """让任务栏按独立应用显示图标，而不是归到 python.exe 名下。"""
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            f"Jianliu.PersonalizedLyrics.{suffix}")
+    except Exception:
+        pass
 
 SKINS = [
     {"id": "default", "name": "简约白", "cur_color": "#ffffff", "other_color": "#9a9a9a"},
@@ -130,6 +142,11 @@ class Api:
                 legacy_font = saved.get("cur_font_family") or saved.get("other_font_family")
                 if legacy_font:
                     self.cfg["font_family"] = legacy_font
+            # 单行字数不再允许“无限”，统一收敛到 6–24
+            try:
+                self.cfg["max_chars"] = max(6, min(24, int(self.cfg.get("max_chars", 10))))
+            except Exception:
+                self.cfg["max_chars"] = 10
         except Exception:
             pass
 
@@ -137,8 +154,26 @@ class Api:
         try:
             with self.lock:
                 data = dict(self.cfg)
-            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            # 原子写：浮窗进程会 100ms 轮询这份配置，直接覆盖会让它偶发读到
+            # 半截 JSON 而回退默认值，表现为歌词颜色/字号/折行闪烁。
+            tmp = str(CONFIG_PATH) + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            # Windows 上浮窗正在读 CONFIG_PATH 时 os.replace 会短暂 PermissionError，
+            # 重试到读取结束即可，避免配置写不进去或留下临时文件。
+            for _ in range(10):
+                try:
+                    os.replace(tmp, CONFIG_PATH)
+                    break
+                except PermissionError:
+                    time.sleep(0.02)
+            else:
+                try:
+                    os.remove(tmp)
+                except Exception:
+                    pass
         except Exception:
             pass
 
@@ -232,7 +267,7 @@ class Api:
         mode = "transparent" if mode == "transparent" else "green"
         return self._set("bg_mode", mode)
     def set_max_chars(self, v):
-        return self._set("max_chars", max(0, min(80, int(v))))
+        return self._set("max_chars", max(6, min(24, int(v))))
     def set_click_through(self, on):
         return self._set("click_through", bool(on))
     def set_karaoke(self, on):
@@ -388,13 +423,14 @@ class Api:
 
 
 def main():
+    _set_app_user_model_id("Console")
     import webview
 
     api = Api()
     console_url = Path(os.path.join(PUBLIC_DIR, "console.html")).as_uri()
 
     console = webview.create_window(
-        "简流 个性化歌词（酷狗版）v0.9 公测", console_url,
+        "简流 个性化歌词（酷狗版）v0.9.1 公测", console_url,
         width=1280, height=900,
         frameless=True, easy_drag=False, resizable=False,
         js_api=api,
@@ -405,7 +441,7 @@ def main():
         threading.Thread(target=api.stop_overlay, daemon=True).start()
 
     console.events.closing += _on_console_closing
-    webview.start()
+    webview.start(icon=ICON_PATH if os.path.isfile(ICON_PATH) else None)
 
 
 class OverlayApi:
@@ -414,32 +450,33 @@ class OverlayApi:
         self._last_w = 900  # 未指定宽度时沿用上次宽度（窗口不可手动缩放）
         self._last_h = 300
         self._ct_applied = None  # 当前已应用的鼠标模式（None=尚未确定）
+        self._cfg = dict(DEFAULTS)  # 缓存最后一次成功读取的配置
+        self._state = {}  # 缓存最后一次成功读取的播放状态
 
     def get_state(self):
         out = {}
-        cfg_ok = False
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                out.update(json.load(f))
-            cfg_ok = True
+                self._cfg = json.load(f)
         except Exception:
-            out.update(DEFAULTS)
+            pass  # 读取失败时沿用上次配置，不能回退默认值造成闪烁
+        out.update(self._cfg)
         try:
             with open(STATE_PATH, "r", encoding="utf-8") as f:
-                out.update(json.load(f))
+                self._state = json.load(f)
+        except Exception:
+            pass  # 读取失败沿用上次播放状态，避免歌词整屏闪一下
+        out.update(self._state)
+        # 控制台切换鼠标模式后，这里轮询到配置变化就在 UI 线程重新应用
+        try:
+            ct = bool(out.get("click_through"))
+            if self._ct_applied is None:
+                self._ct_applied = ct
+            elif ct != self._ct_applied:
+                self._ct_applied = ct
+                self._switch_mode(ct)
         except Exception:
             pass
-        # 控制台切换鼠标模式后，这里轮询到配置变化就在 UI 线程重新应用
-        if cfg_ok:
-            try:
-                ct = bool(out.get("click_through"))
-                if self._ct_applied is None:
-                    self._ct_applied = ct
-                elif ct != self._ct_applied:
-                    self._ct_applied = ct
-                    self._switch_mode(ct)
-            except Exception:
-                pass
         out["overlay_open"] = True
         out["version"] = VERSION
         return json.dumps(out, ensure_ascii=False)
@@ -552,6 +589,7 @@ def _enable_true_transparency(win, click_through=False):
 
 
 def run_overlay(parent_pid=None):
+    _set_app_user_model_id("Overlay")
     import webview
     import faulthandler
 
@@ -603,7 +641,7 @@ def run_overlay(parent_pid=None):
 
     _enable_true_transparency(win, click_through)
 
-    webview.start()
+    webview.start(icon=ICON_PATH if os.path.isfile(ICON_PATH) else None)
 
 
 def run_worker():

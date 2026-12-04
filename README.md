@@ -1,15 +1,15 @@
 # 简流 个性化歌词（酷狗版）
 
-> 抖音直播伴侣实时歌词浮窗 · **v0.9.0 公测版**
+> 抖音直播伴侣实时歌词浮窗 · **v0.9.1 公测版**
 
-![版本](https://img.shields.io/badge/version-0.9.0--beta-orange)
+![版本](https://img.shields.io/badge/version-0.9.1--beta-orange)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)
 ![Python](https://img.shields.io/badge/python-3.12-green)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 读取酷狗音乐当前歌曲、歌手、播放状态与实时进度，把歌词以「当前句放大高亮、上下句预览」的形式显示在独立浮窗里，供抖音直播伴侣进行窗口捕获。
 
-> **公测说明**：v0.9.0 是首个公开测试版本，核心链路已跑通，但仍有不少小问题在持续修复。界面、配置项和交互可能随版本调整，欢迎通过 Issues 反馈。
+> **公测说明**：0.9.1 是 0.9.0 之后的第二个公测版本，新增逐字 KTV 扫光并重做歌词滚动动画；界面、配置项和交互仍可能随版本调整，欢迎通过 Issues 反馈。
 
 ---
 
@@ -22,15 +22,15 @@
 | 文件 | 用途 |
 | --- | --- |
 | `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe` | WebView2 运行库，只需安装一次 |
-| `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.0.exe` | 主程序安装包 |
-| `INSTALL-STEPS-0.9.0.txt` | 安装与使用说明（即安装步骤.txt） |
+| `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.1.exe` | 主程序安装包 |
+| `INSTALL-STEPS-0.9.1.txt` | 安装与使用说明（即安装步骤.txt） |
 
-> 受 GitHub 附件命名限制，安装步骤文件在下载列表中显示为 `INSTALL-STEPS-0.9.0.txt`，内容即安装步骤.txt。
+> 受 GitHub 附件命名限制，安装步骤文件在下载列表中显示为 `INSTALL-STEPS-0.9.1.txt`，内容即安装步骤.txt。
 
 安装顺序：
 
 1. 先运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe`（系统已安装 WebView2 会提示无需重复安装）；
-2. 再运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.0.exe`，按提示点击“下一步”；
+2. 再运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.1.exe`，按提示点击“下一步”；
 3. 安装完成后，桌面会出现“简流 个性化歌词（酷狗版）”快捷方式。
 
 两个安装包放在同一目录时，主程序安装包会自动调用运行库安装包。安装按用户级别进行，无需管理员权限。
@@ -58,9 +58,9 @@ python kugou\app.py
 - 当前句放大高亮，上下句预览，已播 / 预备行数各 0–5 行可调
 - 全新赛博 HUD 控制台：三列布局、实时歌词预览、无边框窗口、内置最小化 / 关闭、顶部拖拽
 - 5 套配色预设：简约白 / 金色 / 青色 / 粉色 / 绿色，一键同步当前与上下歌词颜色
-- KTV 扫光独立开关，扫光颜色可调（公测阶段为整行节奏填充）
+- KTV 逐字扫光独立开关，扫光颜色可调；KRC 有逐字时间戳时按字填充，LRC 无逐字数据时回退为整行渐进填充
 - 播放进度延迟补偿（±3000ms），手动校准音画同步
-- 单行最大字数限制，超出自动折行（仅显示层，不影响歌词时间；KTV 开启时保持整行）
+- 单行最大字数限制 6–24 字，超出自动折行（仅显示层，不影响歌词时间，KTV 开启时同样折行）
 - 歌词浮窗支持**绿幕**与**真透明**两种背景模式，供直播伴侣捕获
 - 控制台可切换**移动模式 / 穿透模式**：移动模式可按住浮窗拖动；穿透模式点击落到下方窗口，浮窗不遮挡直播操作
 - 当前行左侧 ▶ 三角箭头，内联对齐（跟随左/中/右），大小 8–60px 可调，可隐藏
@@ -73,7 +73,7 @@ python kugou\app.py
 
 ## 当前版本限制（公测）
 
-- **KTV 扫光目前是整行节奏填充**：KRC 逐字时间戳已经解析并保留，但渲染层尚未使用逐字时间；逐字扫光会在后续版本实现。
+- **LRC 歌词没有逐字时间戳**：此时 KTV 扫光回退为整行渐进填充；酷狗 KRC 歌词可逐字/逐词扫光。
 - 透明背景能否被直播伴侣识别，取决于其“窗口捕获”是否支持透明通道；不支持时请使用绿幕模式 + 色度键。
 - 部分酷狗版本或窗口状态下，UIAutomation 读取进度可能延迟或失败；请保持酷狗主窗口不要最小化到托盘。
 - 控制台按 1280×900 设计，小屏设备上窗口可能被系统压缩，界面会偏拥挤。
@@ -139,7 +139,7 @@ python kugou\app.py
 powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 ```
 
-- 主程序安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.0.exe`
+- 主程序安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.1.exe`
 - 运行库安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe`（WebView2，约 280MB）
   - 依赖不变，产物名固定，已存在时自动跳过；需要重建加 `-RebuildRuntime`
 - 打包使用本机 Python 依赖与本地 NSIS，不联网下载 Electron/npm 包
@@ -155,9 +155,9 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 | 源码目录 | 小写平台名 | `kugou/` |
 | 可执行文件 | 主程序名 | `TiktokLiveBroadcast-PersonalizedLyricsTool.exe` |
 | 浮窗独立进程 | 主程序名 + `-Overlay` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe` |
-| 安装包 | 主程序名 + `-Setup-<version>` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.0.exe` |
+| 安装包 | 主程序名 + `-Setup-<version>` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.1.exe` |
 | 运行库安装包 | 主程序名 + `-Runtime-Setup` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe` |
-| Release 标签 | `v<version>` | `v0.9.0` |
+| Release 标签 | `v<version>` | `v0.9.1` |
 | 桌面快捷方式 | 简流 个性化歌词（<平台>版） | 简流 个性化歌词（酷狗版） |
 
 > 主程序名与仓库名对齐；酷狗版标识保留在中文显示名与数据子目录 `Kugou`。  
@@ -172,7 +172,7 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 - **界面空白 / 无法启动**：先安装运行库包（WebView2）；源码运行请确认系统已安装 WebView2 Runtime。
 - **透明背景不生效**：直播伴侣的窗口捕获需支持透明通道；不支持时改用绿幕模式 + 色度键。
 - **直播伴侣只能看到一个窗口**：确认使用的是 `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe` 对应的浮窗窗口，而不是控制台。
-- **KTV 没有逐字效果**：当前公测版为整行节奏填充，逐字扫光在后续版本实现。
+- **KTV 没有逐字效果**：确认歌词来自酷狗 KRC（有逐字时间戳）；手动导入的 LRC 没有逐字数据，只能整行填充。
 
 ---
 
