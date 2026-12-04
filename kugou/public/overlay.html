@@ -41,7 +41,7 @@
   .line {
     margin: calc(var(--line-gap) * 0.5) 0;
     line-height: 1.25;
-    font-weight: bold;
+    font-weight: 400;
     white-space: nowrap;
     overflow: hidden;
     /* 字号与滚动位移共用同一时长和缓动，滚行才是一个整体动作 */
@@ -215,12 +215,14 @@
     const start = idx - prev;
     const end = idx + next;
     const cur = Number(s.cur_size) || 64;
-    const floor = Math.max(12, Math.min(cur, Number(s.other_size) || 30));
+    const other = Math.max(12, Number(s.other_size) || 30);
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
       el.classList.remove('current', 'other', 'near', 'far', 'farther', 'off');
-      // 距离当前行每远一行，字号减 12px，最低到上下歌词字号
-      const size = Math.max(floor, cur - 12 * Math.abs(i - idx));
+      // 当前行字号与上下行完全独立：上下行以「上下歌词字号」为起点，
+      // 每远一行递减 12px（最低 12px），调当前行不会影响它们
+      const dist = Math.abs(i - idx);
+      const size = dist === 0 ? cur : Math.max(12, other - 12 * (dist - 1));
       el.style.fontSize = size + 'px';
       // 只有「已播 prev 行 ~ 预备 next 行」参与绘制，其余行隐藏但保留布局占位
       const visible = i >= start && i <= end;

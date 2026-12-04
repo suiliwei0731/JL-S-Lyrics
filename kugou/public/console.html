@@ -507,7 +507,7 @@
     overflow: hidden;
     text-align: var(--align);
     font-family: var(--font-lyric);
-    font-weight: 700;
+    font-weight: 400;
   }
   /* 与浮窗同构：所有行保留布局，通过 translateY 平滑滚动到可见窗口 */
   .preview-list {
@@ -670,7 +670,7 @@
         <img src="JL-S-icon.png" alt="">
       </div>
       <div>
-        <div class="brand-title"><span class="brand-name">简流</span> 个性化歌词<span class="edition">酷狗版</span><span class="model" id="verText">v0.9.1 公测</span></div>
+        <div class="brand-title"><span class="brand-name">简流</span> 个性化歌词<span class="edition">酷狗版</span><span class="model" id="verText">v0.9.2 公测</span></div>
         <div class="brand-sub">公测版 · 抖音直播伴侣 · 实时歌词浮窗</div>
       </div>
     </div>
@@ -849,13 +849,13 @@
             </div>
           </div>
           <div class="setting">
-            <label for="otherSize">最小字号</label>
+            <label for="otherSize">上下歌词字号</label>
             <div class="control">
-              <input type="range" id="otherSize" min="12" max="80" value="30" aria-label="上下歌词最小字号">
+              <input type="range" id="otherSize" min="12" max="80" value="30" aria-label="上下歌词字号">
               <span class="value" id="otherSizeVal">30</span><span class="unit">px</span>
             </div>
           </div>
-          <p class="hint">相邻行按 12px 依次递减，最低不低于此字号。</p>
+          <p class="hint">相邻的上下行使用该字号，每远一行递减 12px（最低 12px），与当前歌词字号互不影响。</p>
 
           <div class="switch-row ktv-row">
             <div class="switch-copy">
@@ -1026,7 +1026,7 @@
               typeof window.pywebview.api.get_state === 'function');
   }
   const MOCK_STATE = {
-    version: '0.9.1', skin: 'default',
+    version: '0.9.2', skin: 'default',
     font_family: 'Microsoft YaHei',
     cur_color: '#ffffff', cur_size: 64,
     other_color: '#9a9a9a', other_size: 30,
@@ -1300,10 +1300,11 @@
     const start = Math.max(0, idx - prev);
     const end = Math.min(children.length - 1, idx + next);
     const cur = Number(s.cur_size) || 64;
-    const floor = Math.max(12, Math.min(cur, Number(s.other_size) || 30));
+    const other = Math.max(12, Number(s.other_size) || 30);
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
-      const size = Math.max(floor, cur - 12 * Math.abs(i - idx));
+      const dist = Math.abs(i - idx);
+      const size = dist === 0 ? cur : Math.max(12, other - 12 * (dist - 1));
       el.style.fontSize = (size * scale).toFixed(1) + 'px';
       el.classList.remove('current', 'other', 'off');
       if (i === idx) {
@@ -1314,7 +1315,7 @@
         if (i < start || i > end) el.classList.add('off');
       }
     }
-    const sig = [idx, prev, next, scale.toFixed(3), cur, floor,
+    const sig = [idx, prev, next, scale.toFixed(3), cur, other,
                  s.line_gap, s.max_chars, s.font_family].join('|');
     if (sig !== previewScrollSig) {
       const jump = Math.abs(idx - previewIdx) > 1;
@@ -1356,6 +1357,9 @@
     st.classList.toggle('green', s.bg_mode === 'green');
     st.style.backgroundColor = s.bg_mode === 'green' ? (s.bg_color || '#00ff00') : '';
     st.style.fontFamily = '"' + (s.font_family || 'SimHei') + '", "Microsoft YaHei UI", sans-serif';
+    // .lyrics 用的是 --font-lyric，这里同步更新，预览才会和浮窗使用同一字体
+    st.style.setProperty('--font-lyric',
+      '"' + (s.font_family || 'SimHei') + '", "Microsoft YaHei UI", sans-serif');
 
     const realLines = (s.lines && s.lines.length) ? s.lines : null;
     if (realLines) {
@@ -1468,7 +1472,7 @@
     $('artist').textContent = s.artist || '';
     $('liveText').textContent = playing ? '播放中' : '已暂停';
     $('lamp').classList.toggle('off', !playing);
-    $('verText').textContent = 'v' + (s.version || '0.9.1') + ' 公测';
+    $('verText').textContent = 'v' + (s.version || '0.9.2') + ' 公测';
 
     const pos = livePos(S);
     const dur = Number(s.duration_ms) || 0;

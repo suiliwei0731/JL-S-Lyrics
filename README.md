@@ -1,15 +1,15 @@
 # 简流 个性化歌词（酷狗版）
 
-> 抖音直播伴侣实时歌词浮窗 · **v0.9.1 公测版**
+> 抖音直播伴侣实时歌词浮窗 · **v0.9.2 公测版**
 
-![版本](https://img.shields.io/badge/version-0.9.1--beta-orange)
+![版本](https://img.shields.io/badge/version-0.9.2--beta-orange)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)
 ![Python](https://img.shields.io/badge/python-3.12-green)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 读取酷狗音乐当前歌曲、歌手、播放状态与实时进度，把歌词以「当前句放大高亮、上下句预览」的形式显示在独立浮窗里，供抖音直播伴侣进行窗口捕获。
 
-> **公测说明**：0.9.1 是 0.9.0 之后的第二个公测版本，新增逐字 KTV 扫光并重做歌词滚动动画；界面、配置项和交互仍可能随版本调整，欢迎通过 Issues 反馈。
+> **公测说明**：0.9.2 在 0.9.1 基础上独立了当前行与上下行字号、预览同步字体并取消歌词加粗；界面、配置项和交互仍可能随版本调整，欢迎通过 Issues 反馈。
 
 ---
 
@@ -22,15 +22,15 @@
 | 文件 | 用途 |
 | --- | --- |
 | `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe` | WebView2 运行库，只需安装一次 |
-| `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.1.exe` | 主程序安装包 |
-| `INSTALL-STEPS-0.9.1.txt` | 安装与使用说明（即安装步骤.txt） |
+| `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.2.exe` | 主程序安装包 |
+| `INSTALL-STEPS-0.9.2.txt` | 安装与使用说明（即安装步骤.txt） |
 
-> 受 GitHub 附件命名限制，安装步骤文件在下载列表中显示为 `INSTALL-STEPS-0.9.1.txt`，内容即安装步骤.txt。
+> 受 GitHub 附件命名限制，安装步骤文件在下载列表中显示为 `INSTALL-STEPS-0.9.2.txt`，内容即安装步骤.txt。
 
 安装顺序：
 
 1. 先运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe`（系统已安装 WebView2 会提示无需重复安装）；
-2. 再运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.1.exe`，按提示点击“下一步”；
+2. 再运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.2.exe`，按提示点击“下一步”；
 3. 安装完成后，桌面会出现“简流 个性化歌词（酷狗版）”快捷方式。
 
 两个安装包放在同一目录时，主程序安装包会自动调用运行库安装包。安装按用户级别进行，无需管理员权限。
@@ -56,6 +56,8 @@ python kugou\app.py
 
 - 读取酷狗音乐当前歌曲、歌手、播放状态与实时进度
 - 当前句放大高亮，上下句预览，已播 / 预备行数各 0–5 行可调
+- 当前歌词字号与上下歌词字号独立设置：当前行单独调节，上下行以设定字号为起点逐行递减 12px（最低 12px）
+- 浮窗与控制台预览共用同一字体设置与字重（非加粗），所见即所得
 - 全新赛博 HUD 控制台：三列布局、实时歌词预览、无边框窗口、内置最小化 / 关闭、顶部拖拽
 - 5 套配色预设：简约白 / 金色 / 青色 / 粉色 / 绿色，一键同步当前与上下歌词颜色
 - KTV 逐字扫光独立开关，扫光颜色可调；KRC 有逐字时间戳时按字填充，LRC 无逐字数据时回退为整行渐进填充
@@ -139,7 +141,7 @@ python kugou\app.py
 powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 ```
 
-- 主程序安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.1.exe`
+- 主程序安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.2.exe`
 - 运行库安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe`（WebView2，约 280MB）
   - 依赖不变，产物名固定，已存在时自动跳过；需要重建加 `-RebuildRuntime`
 - 打包使用本机 Python 依赖与本地 NSIS，不联网下载 Electron/npm 包
@@ -155,9 +157,9 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 | 源码目录 | 小写平台名 | `kugou/` |
 | 可执行文件 | 主程序名 | `TiktokLiveBroadcast-PersonalizedLyricsTool.exe` |
 | 浮窗独立进程 | 主程序名 + `-Overlay` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe` |
-| 安装包 | 主程序名 + `-Setup-<version>` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.1.exe` |
+| 安装包 | 主程序名 + `-Setup-<version>` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.2.exe` |
 | 运行库安装包 | 主程序名 + `-Runtime-Setup` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe` |
-| Release 标签 | `v<version>` | `v0.9.1` |
+| Release 标签 | `v<version>` | `v0.9.2` |
 | 桌面快捷方式 | 简流 个性化歌词（<平台>版） | 简流 个性化歌词（酷狗版） |
 
 > 主程序名与仓库名对齐；酷狗版标识保留在中文显示名与数据子目录 `Kugou`。  
