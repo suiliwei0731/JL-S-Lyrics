@@ -1,7 +1,7 @@
 ﻿# 简流 个性化歌词（酷狗版）离线打包脚本
 # 用法：powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1 [-RebuildRuntime]
 # 产物：
-#   kugou\dist\TiktokLiveBroadcast-PersonalizedLyricsTool\
+#   kugou\dist\简流个性化歌词控制台\
 #   kugou\release\JL-S-PLT-Setup-<版本>.exe        （主程序，每次发版生成）
 #   kugou\release\JL-S-PLT-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
 param(
@@ -58,13 +58,13 @@ if ((Test-Path $runtimeExe) -and -not $RebuildRuntime) {
 python -m PyInstaller --noconfirm --clean --distpath $dist --workpath $work (Join-Path $build 'app.spec')
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller 打包失败' }
 
-# 2.5) 生成独立浮窗进程：把主 exe 复制一份改名为 TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe
+# 2.5) 生成独立浮窗进程：把控制台 exe 复制一份改名为简流个性化歌词窗口.exe
 # 这样两个窗口的 exe 名不同，抖音直播伴侣能分别捕获
-$distDir = Join-Path $dist 'TiktokLiveBroadcast-PersonalizedLyricsTool'
-$mainExe = Join-Path $distDir 'TiktokLiveBroadcast-PersonalizedLyricsTool.exe'
-$overlayExe = Join-Path $distDir 'TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe'
+$distDir = Join-Path $dist '简流个性化歌词控制台'
+$mainExe = Join-Path $distDir '简流个性化歌词控制台.exe'
+$overlayExe = Join-Path $distDir '简流个性化歌词窗口.exe'
 Copy-Item -LiteralPath $mainExe -Destination $overlayExe -Force
-Write-Host "已生成浮窗进程副本：TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe"
+Write-Host "已生成浮窗进程副本：简流个性化歌词窗口.exe"
 
 # 3) 生成主程序安装包
 & $nsis (Join-Path $build 'installer.nsi')

@@ -9,7 +9,7 @@
 
 读取酷狗音乐当前歌曲、歌手、播放状态与实时进度，把歌词以「当前句放大高亮、上下句预览」的形式显示在独立浮窗里，供抖音直播伴侣进行窗口捕获。
 
-> **公测说明**：0.9.3 新增扇形字幕，优化 KTV 逐字扫光流畅度，并完善预览自适应与控制台布局；界面、配置项和交互仍可能随版本调整，欢迎通过 Issues 反馈。
+> **公测说明**：0.9.3 新增扇形字幕，优化 KTV 逐字扫光流畅度，完善预览自适应与控制台布局，并统一中文窗口与进程名称；界面、配置项和交互仍可能随版本调整，欢迎通过 Issues 反馈。
 
 ---
 
@@ -78,7 +78,7 @@ python kugou\app.py
 - 支持**平行 / 扇形**两种歌词模式：扇形按对齐方向收拢，左对齐圆心在左、向右发散，右对齐圆心在右、向左发散，居中与平行一致；半径与行距成反比，行距越大弧越弯
 - 当前行左侧 ▶ 三角箭头，内联对齐（跟随左/中/右），大小 8–60px 可调，可隐藏
 - 浮窗高度按可见行实测高度固定，滚动时预留一行避免裁切
-- 控制台与浮窗分离为两个进程、不同 exe 名（`TiktokLiveBroadcast-PersonalizedLyricsTool.exe` / `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe`），直播伴侣可分别捕获
+- 控制台与浮窗使用两个独立进程：**简流个性化歌词控制台** / **简流个性化歌词窗口**，直播伴侣可分别捕获
 - 酷狗识别不依赖安装路径：进程名、窗口标题、系统媒体会话三重匹配
 - 自动搜索歌词（酷狗 KRC → lrclib 兜底 → 本地缓存），支持手动导入 LRC
 
@@ -100,8 +100,10 @@ python kugou\app.py
 
 1. 打开酷狗音乐并播放歌曲（主窗口不要最小化到托盘）；
 2. 启动本程序，点击控制台右上角“开启歌词窗口”；
-3. 在抖音直播伴侣中：添加素材 → 窗口 → 选择 **简流 个性化歌词 · 歌词浮窗** 对应的浮窗进程；
+3. 在抖音直播伴侣中：添加素材 → 窗口 → 选择 **简流个性化歌词窗口**；
 4. 在控制台调整字体、颜色、字号、行数、单行字数、滚动速度、背景模式、KTV 扫光与延迟补偿。
+
+> 从早期 0.9.3 构建覆盖更新后，如直播伴侣仍引用旧捕获源，请重新选择 **简流个性化歌词窗口**。
 
 ### 操作界面分区
 
@@ -186,7 +188,7 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 - 运行库安装包：`kugou\release\JL-S-PLT-Runtime-Setup.exe`（WebView2，约 280MB）
   - 依赖不变，产物名固定，已存在时自动跳过；需要重建加 `-RebuildRuntime`
 - 打包使用本机 Python 依赖与本地 NSIS，不联网下载 Electron/npm 包
-- 打包后自动复制主 exe 为 `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe`，保证两个窗口 exe 名不同
+- 打包后自动复制控制台程序为 `简流个性化歌词窗口.exe`，保证两个窗口使用不同 exe 名
 
 ---
 
@@ -203,8 +205,8 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 | GitHub 仓库 | 品牌产品前缀 + 简短工具内容 | `JL-S-Lyrics` |
 | 封装基名 | 主程序安装包与运行库安装包的统一前缀 | `JL-S-PLT` |
 | 源码目录 | 小写平台名 | `kugou/` |
-| 可执行文件 | 主程序名 | `TiktokLiveBroadcast-PersonalizedLyricsTool.exe` |
-| 浮窗独立进程 | 主程序名 + `-Overlay` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe` |
+| 控制台程序 | 中文产品功能名 | `简流个性化歌词控制台.exe` |
+| 浮窗独立进程 | 中文产品功能名 | `简流个性化歌词窗口.exe` |
 | 安装包 | 封装基名 + `-Setup-<version>` | `JL-S-PLT-Setup-0.9.3.exe` |
 | 运行库安装包 | 封装基名 + `-Runtime-Setup` | `JL-S-PLT-Runtime-Setup.exe` |
 | Release 标签 | `v<version>` | `v0.9.3` |
@@ -221,7 +223,7 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 - **没有歌词**：优先读取酷狗在线歌词，失败时使用 lrclib；仍无结果可在控制台点击“导入 LRC”。
 - **界面空白 / 无法启动**：先安装运行库包（WebView2）；源码运行请确认系统已安装 WebView2 Runtime。
 - **透明背景不生效**：直播伴侣的窗口捕获需支持透明通道；不支持时改用绿幕模式 + 色度键。
-- **直播伴侣只能看到一个窗口**：确认使用的是 `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe` 对应的浮窗窗口，而不是控制台。
+- **直播伴侣只能看到一个窗口**：确认选择的是 **简流个性化歌词窗口**，而不是 **简流个性化歌词控制台**。
 - **KTV 没有逐字效果**：确认歌词来自酷狗 KRC（有逐字时间戳）；手动导入的 LRC 没有逐字数据，只能整行填充。
 
 ---

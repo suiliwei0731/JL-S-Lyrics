@@ -4,7 +4,8 @@ Unicode true
 !include "MUI2.nsh"
 
 !define APP_NAME "简流 个性化歌词（酷狗版）"
-!define APP_EXE "TiktokLiveBroadcast-PersonalizedLyricsTool.exe"
+!define APP_EXE "简流个性化歌词控制台.exe"
+!define OVERLAY_EXE "简流个性化歌词窗口.exe"
 !define APP_VERSION "0.9.3"
 !define PACKAGE_BASE "JL-S-PLT"
 !define RUNTIME_EXE "${PACKAGE_BASE}-Runtime-Setup.exe"
@@ -63,7 +64,7 @@ FunctionEnd
 
 Section "主程序" SecMain
   SetOutPath "$INSTDIR"
-  File /r "..\dist\TiktokLiveBroadcast-PersonalizedLyricsTool\*.*"
+  File /r "..\dist\简流个性化歌词控制台\*.*"
 
   WriteRegStr HKCU "Software\TiktokLiveBroadcast-PersonalizedLyricsTool" "InstallDir" "$INSTDIR"
 
@@ -85,7 +86,7 @@ SectionEnd
 Section "Uninstall"
   ; 先结束程序与浮窗进程，避免文件占用
   ExecWait 'taskkill /F /IM ${APP_EXE}'
-  ExecWait 'taskkill /F /IM TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe'
+  ExecWait 'taskkill /F /IM ${OVERLAY_EXE}'
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
   RMDir "$SMPROGRAMS\${APP_NAME}"

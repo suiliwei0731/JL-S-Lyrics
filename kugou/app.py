@@ -307,9 +307,8 @@ class Api:
             return "ok"
         try:
             if IS_FROZEN:
-                exe = sys.executable
-                overlay_exe = exe.replace('.exe', '-Overlay.exe')
-                target = overlay_exe if os.path.exists(overlay_exe) else exe
+                overlay_exe = os.path.join(os.path.dirname(sys.executable), '简流个性化歌词窗口.exe')
+                target = overlay_exe if os.path.exists(overlay_exe) else sys.executable
                 args = [target, '--overlay', str(os.getpid())]
             else:
                 args = [sys.executable, os.path.join(BUNDLE_DIR, 'app.py'),
@@ -434,7 +433,7 @@ def main():
     console_url = Path(os.path.join(PUBLIC_DIR, "console.html")).as_uri()
 
     console = webview.create_window(
-        "简流 个性化歌词（酷狗版）v0.9.3 公测", console_url,
+        "简流个性化歌词控制台", console_url,
         width=1400, height=1000,
         frameless=True, easy_drag=False, resizable=False,
         js_api=api,
@@ -636,7 +635,7 @@ def run_overlay(parent_pid=None):
     url = Path(os.path.join(PUBLIC_DIR, "overlay.html")).as_uri()
 
     win = webview.create_window(
-        "简流 个性化歌词 · 歌词浮窗", url,
+        "简流个性化歌词窗口", url,
         width=900, height=300, x=80, y=380,
         frameless=True, transparent=True, easy_drag=True,
         resizable=False, on_top=True, js_api=api,
