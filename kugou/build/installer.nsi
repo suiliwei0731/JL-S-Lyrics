@@ -1,17 +1,19 @@
 ﻿; 简流 个性化歌词（酷狗版）安装包（按用户安装，无需管理员权限）
-; 只包含主程序；WebView2 依赖由 TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe 单独安装
+; 只包含主程序；WebView2 依赖由 JL-S-PLT-Runtime-Setup.exe 单独安装
 Unicode true
 !include "MUI2.nsh"
 
 !define APP_NAME "简流 个性化歌词（酷狗版）"
 !define APP_EXE "TiktokLiveBroadcast-PersonalizedLyricsTool.exe"
 !define APP_VERSION "0.9.3"
+!define PACKAGE_BASE "JL-S-PLT"
+!define RUNTIME_EXE "${PACKAGE_BASE}-Runtime-Setup.exe"
 !define APP_PUBLISHER "简流"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiktokLiveBroadcast-PersonalizedLyricsTool"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${APP_NAME}"
-OutFile "..\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-${APP_VERSION}.exe"
+OutFile "..\release\${PACKAGE_BASE}-Setup-${APP_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\TiktokLiveBroadcast-PersonalizedLyricsTool"
 InstallDirRegKey HKCU "Software\TiktokLiveBroadcast-PersonalizedLyricsTool" "InstallDir"
 RequestExecutionLevel user
@@ -30,18 +32,18 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-; 依赖检查：WebView2 单独打包为 TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe（不随版本重复上传）。
+; 依赖检查：WebView2 单独打包为 JL-S-PLT-Runtime-Setup.exe（不随版本重复上传）。
 ; 未安装时优先调用与本安装包同目录的运行库安装包。
 Function .onInit
   Call CheckWebView2
   StrCmp $0 "" 0 wv_ok
-  IfFileExists "$EXEDIR\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe" 0 wv_missing
+  IfFileExists "$EXEDIR\${RUNTIME_EXE}" 0 wv_missing
   DetailPrint "正在安装 WebView2 运行时……"
-  ExecWait '"$EXEDIR\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe" /S'
+  ExecWait '"$EXEDIR\${RUNTIME_EXE}" /S'
   Call CheckWebView2
   StrCmp $0 "" 0 wv_ok
 wv_missing:
-  MessageBox MB_ICONSTOP "未检测到 WebView2 运行时。$\r$\n$\r$\n请先安装运行库：TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe$\r$\n把它与本安装包放在同一目录后重新运行，安装程序会自动调用。"
+  MessageBox MB_ICONSTOP "未检测到 WebView2 运行时。$\r$\n$\r$\n请先安装运行库：${RUNTIME_EXE}$\r$\n把它与本安装包放在同一目录后重新运行，安装程序会自动调用。"
   Abort
 wv_ok:
 FunctionEnd

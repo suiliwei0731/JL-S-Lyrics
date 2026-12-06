@@ -1,13 +1,14 @@
 ﻿; 简流 个性化歌词 · WebView2 运行库安装包
-; 依赖不变，产物名固定为 TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe，发布一次后各版本复用
+; 依赖不变，产物名固定为 JL-S-PLT-Runtime-Setup.exe，发布一次后各版本复用
 Unicode true
 !include "MUI2.nsh"
 
 !define RUNTIME_NAME "简流 个性化歌词 · WebView2 运行库"
+!define PACKAGE_BASE "JL-S-PLT"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${RUNTIME_NAME}"
-OutFile "..\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe"
+OutFile "..\release\${PACKAGE_BASE}-Runtime-Setup.exe"
 InstallDir "$TEMP\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma

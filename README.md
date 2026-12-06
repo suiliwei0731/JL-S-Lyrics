@@ -29,16 +29,16 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe` | WebView2 运行库，只需安装一次 |
-| `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.3.exe` | 主程序安装包 |
+| `JL-S-PLT-Runtime-Setup.exe` | WebView2 运行库，只需安装一次 |
+| `JL-S-PLT-Setup-0.9.3.exe` | 主程序安装包 |
 | `INSTALL-STEPS-0.9.3.txt` | 安装与使用说明（即安装步骤.txt） |
 
 > 受 GitHub 附件命名限制，安装步骤文件在下载列表中显示为 `INSTALL-STEPS-0.9.3.txt`，内容即安装步骤.txt。
 
 安装顺序：
 
-1. 先运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe`（系统已安装 WebView2 会提示无需重复安装）；
-2. 再运行 `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.3.exe`，按提示点击“下一步”；
+1. 先运行 `JL-S-PLT-Runtime-Setup.exe`（系统已安装 WebView2 会提示无需重复安装）；
+2. 再运行 `JL-S-PLT-Setup-0.9.3.exe`，按提示点击“下一步”；
 3. 安装完成后，桌面会出现“简流 个性化歌词（酷狗版）”快捷方式。
 
 <img src="assets/screenshots/desktop-shortcut.png" alt="桌面快捷方式" width="120">
@@ -182,8 +182,8 @@ python kugou\app.py
 powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 ```
 
-- 主程序安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.3.exe`
-- 运行库安装包：`kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe`（WebView2，约 280MB）
+- 主程序安装包：`kugou\release\JL-S-PLT-Setup-0.9.3.exe`
+- 运行库安装包：`kugou\release\JL-S-PLT-Runtime-Setup.exe`（WebView2，约 280MB）
   - 依赖不变，产物名固定，已存在时自动跳过；需要重建加 `-RebuildRuntime`
 - 打包使用本机 Python 依赖与本地 NSIS，不联网下载 Electron/npm 包
 - 打包后自动复制主 exe 为 `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe`，保证两个窗口 exe 名不同
@@ -195,11 +195,12 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 | 项目 | 规则 | 示例 |
 | --- | --- | --- |
 | 产品主名 | 简流 个性化歌词 | — |
+| 封装基名 | 主程序安装包与运行库安装包的统一前缀 | `JL-S-PLT` |
 | 源码目录 | 小写平台名 | `kugou/` |
 | 可执行文件 | 主程序名 | `TiktokLiveBroadcast-PersonalizedLyricsTool.exe` |
 | 浮窗独立进程 | 主程序名 + `-Overlay` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Overlay.exe` |
-| 安装包 | 主程序名 + `-Setup-<version>` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-0.9.3.exe` |
-| 运行库安装包 | 主程序名 + `-Runtime-Setup` | `TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe` |
+| 安装包 | 封装基名 + `-Setup-<version>` | `JL-S-PLT-Setup-0.9.3.exe` |
+| 运行库安装包 | 封装基名 + `-Runtime-Setup` | `JL-S-PLT-Runtime-Setup.exe` |
 | Release 标签 | `v<version>` | `v0.9.3` |
 | 桌面快捷方式 | 简流 个性化歌词（<平台>版） | 简流 个性化歌词（酷狗版） |
 

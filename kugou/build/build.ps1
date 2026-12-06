@@ -2,8 +2,8 @@
 # 用法：powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1 [-RebuildRuntime]
 # 产物：
 #   kugou\dist\TiktokLiveBroadcast-PersonalizedLyricsTool\
-#   kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Setup-<版本>.exe        （主程序，每次发版生成）
-#   kugou\release\TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
+#   kugou\release\JL-S-PLT-Setup-<版本>.exe        （主程序，每次发版生成）
+#   kugou\release\JL-S-PLT-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
 param(
   [switch]$SkipWebView2Download,
   [switch]$RebuildRuntime
@@ -11,6 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+$packageBase = 'JL-S-PLT'
 
 $build = Join-Path $root 'build'
 $dist = Join-Path $root 'dist'
@@ -38,7 +39,7 @@ if (-not $nsis) { throw '未找到 makensis.exe，请安装 NSIS 或设置环境
 New-Item -ItemType Directory -Force $release | Out-Null
 
 # 1) WebView2 运行库安装包（依赖不变，产物复用，不随版本重复打包）
-$runtimeExe = Join-Path $release 'TiktokLiveBroadcast-PersonalizedLyricsTool-Runtime-Setup.exe'
+$runtimeExe = Join-Path $release "$packageBase-Runtime-Setup.exe"
 if ((Test-Path $runtimeExe) -and -not $RebuildRuntime) {
   Write-Host "运行库安装包已存在，跳过：$runtimeExe（需要重建请加 -RebuildRuntime）"
 } else {
@@ -69,7 +70,7 @@ Write-Host "已生成浮窗进程副本：TiktokLiveBroadcast-PersonalizedLyrics
 & $nsis (Join-Path $build 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'NSIS 生成安装包失败' }
 
-Get-ChildItem $release -Filter 'TiktokLiveBroadcast-PersonalizedLyricsTool-*Setup*.exe' |
+Get-ChildItem $release -Filter "$packageBase-*Setup*.exe" |
   Sort-Object LastWriteTime -Descending |
   Select-Object FullName, Length, LastWriteTime |
   Format-Table -AutoSize
