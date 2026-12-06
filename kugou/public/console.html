@@ -226,9 +226,9 @@
   }
   .deck::before { top: 0; left: 0; border-top: 1px solid var(--cyan); border-left: 1px solid var(--cyan); }
   .deck::after { right: 0; bottom: 0; border-right: 1px solid var(--live); border-bottom: 1px solid var(--live); opacity: .70; }
-  .column { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .column { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); overflow: hidden; }
   .column:last-child { border-right: 0; }
-  .block { display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--line); }
+  .block { display: flex; flex-direction: column; min-height: 0; flex-shrink: 0; border-bottom: 1px solid var(--line); }
   .block:last-child { border-bottom: 0; }
   .block-head {
     height: 42px;
@@ -426,7 +426,7 @@
   .divider { height: 1px; background: var(--line-soft); margin: 4px 0; }
 
   /* ── 预览 ───────────────────────────────────────────── */
-  .block-preview { flex: 1; }
+  .block-preview { flex: 1 0 auto; }
   .preview-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
   .stage {
     position: relative;
@@ -607,7 +607,7 @@
 
   /* ── 配色预设 ───────────────────────────────────────── */
   .block-presets { flex: none; }
-  .block-style { flex: 1; }
+  .block-style { flex: 1 0 auto; }
   .block-scroll { flex: none; }
   .preset-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; padding: 12px 16px 15px; }
   .preset {
@@ -635,7 +635,7 @@
   .preset.active .check { opacity: 1; }
 
   /* ── 右列 ───────────────────────────────────────────── */
-  .block-layout { flex: 1; }
+  .block-layout { flex: 1 0 auto; min-height: 0; }
   .block-bg { flex: none; }
   .info-row {
     display: flex;
@@ -661,6 +661,27 @@
   }
   .info-row .note { margin-left: auto; color: var(--text-3); font-size: 10.5px; }
 
+  /* 小屏 / 系统缩放较大时压缩纵向间距，保证三列完整显示且不出现滚动条 */
+  @media (max-height: 860px), (max-width: 1200px) {
+    .deck { grid-template-columns: 380px 1fr 1fr; }
+    .block-head { height: 36px; }
+    .block-body { padding: 10px 14px 12px; gap: 5px; }
+    .setting { min-height: 32px; }
+    .group-label { margin-top: 2px; }
+    .divider { margin: 2px 0; }
+    .info-row { min-height: 28px; padding: 0 9px; }
+    .hint { font-size: 10.5px; line-height: 1.4; }
+    .preview-body { padding: 10px 14px; gap: 8px; }
+  }
+
+  @media (max-height: 760px) {
+    .hint { display: none; }
+    .block-head { height: 34px; }
+    .block-body { padding: 8px 12px 10px; gap: 4px; }
+    .setting { min-height: 30px; }
+    .preview-body { padding: 8px 12px; gap: 6px; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
   }
@@ -674,7 +695,7 @@
         <img src="JL-S-icon.png" alt="">
       </div>
       <div>
-        <div class="brand-title"><span class="brand-name">简流</span> 个性化歌词<span class="edition">酷狗版</span><span class="model" id="verText">v0.9.2 公测</span></div>
+        <div class="brand-title"><span class="brand-name">简流</span> 个性化歌词<span class="edition">酷狗版</span><span class="model" id="verText">v0.9.3 公测</span></div>
         <div class="brand-sub">公测版 · 抖音直播伴侣 · 实时歌词浮窗</div>
       </div>
     </div>
@@ -919,7 +940,7 @@
               </div>
             </div>
           </div>
-          <p class="hint">扇形按对齐方向收拢：左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；居中与平行一致。半径与行距成反比：行距越大弧越弯，行距越小弧越平。</p>
+          <p class="hint">左对齐圆心在左、向右发散；右对齐圆心在右、向左发散；行距越大弧越弯。</p>
 
           <div class="switch-row">
             <div class="switch-copy">
@@ -939,7 +960,7 @@
           <div class="setting">
             <label for="lineGap">行间距</label>
             <div class="control">
-              <input type="range" id="lineGap" min="0" max="50" value="14" aria-label="行间距">
+              <input type="range" id="lineGap" min="0" max="100" value="14" aria-label="行间距">
               <span class="value" id="lineGapVal">14</span><span class="unit">px</span>
             </div>
           </div>
@@ -1041,7 +1062,7 @@
               typeof window.pywebview.api.get_state === 'function');
   }
   const MOCK_STATE = {
-    version: '0.9.2', skin: 'default',
+    version: '0.9.3', skin: 'default',
     font_family: 'Microsoft YaHei',
     cur_color: '#ffffff', cur_size: 64,
     other_color: '#9a9a9a', other_size: 30,
@@ -1143,10 +1164,31 @@
   function previewScale(s) {
     const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
     const cur = Number(s.cur_size) || 64;
+    const other = Math.max(12, Number(s.other_size) || 30);
+    const gap = Math.max(0, Number(s.line_gap) || 0);
     const actualW = Math.max(120, Math.min(2000, Math.ceil((maxChars + 1.5) * cur + 100)));
-    const avail = stage.clientWidth || 0;
-    if (!avail) return MAX_SCALE;
-    return Math.max(MIN_SCALE, Math.min(MAX_SCALE, avail / actualW));
+    const availW = stage.clientWidth || 0;
+    const widthScale = availW ? availW / actualW : MAX_SCALE;
+
+    // 纵向也自适应：按「已播 + 当前 + 预备」的完整高度计算缩放，外圈行不会被预览框裁掉
+    const prev = Math.max(0, Math.min(3, Number(s.prev_rows) || 0));
+    const next = Math.max(0, Math.min(3, Number(s.next_rows) || 0));
+    const maxD = Math.max(prev, next);
+    let contentH = 0;
+    for (let d = 0; d <= maxD; d++) {
+      const size = d === 0 ? cur : Math.max(12, other - 12 * (d - 1));
+      contentH += size * 1.25;
+      if (d < maxD) contentH += gap;
+    }
+    if (s.lyric_mode === 'fan' && s.align !== 'center' && maxD > 0) {
+      const R = Math.min(20000, Math.max(300, 38369 / Math.max(1, gap)));
+      const spacing = ((cur + other) / 2) * 1.25 + gap;
+      const step = Math.min(20, Math.max(0.1, (spacing / R) * 180 / Math.PI)) * Math.PI / 180;
+      contentH = Math.max(contentH, 2 * R * Math.sin(maxD * step) + cur * 1.25);
+    }
+    const availH = stage.clientHeight || 0;
+    const heightScale = availH ? Math.max(0.05, (availH - 24) / (contentH + 24)) : MAX_SCALE;
+    return Math.max(MIN_SCALE, Math.min(MAX_SCALE, widthScale, heightScale));
   }
 
   function previewIndex(lines, pos) {
@@ -1165,6 +1207,12 @@
   let previewSig = '';
   let previewOffTop = null;
   let previewKtvEl = null;
+  let previewKtvSpans = [];
+  let previewKtvStyleSig = '';
+  let previewKtvColor = '#ff4d4d';
+  let previewKtvBase = '#ffffff';
+  let previewKtvFrame = 0;
+  let previewKtvLastPos = -1;
 
   function normalizeWordList(ln) {
     const words = (ln && Array.isArray(ln.words)) ? ln.words : [];
@@ -1187,54 +1235,98 @@
       w.style.backgroundImage = 'none';
       w.style.webkitBackgroundClip = '';
       w.style.backgroundClip = '';
+      w._ktvState = -1;
     });
   }
 
-  // 与浮窗一致的逐字/逐词上色；span 折行后仍然按各自时间填充
+  // 与浮窗一致：动画帧只更新当前字，其余字仅在状态变化时写样式。
   function paintPreviewKaraoke(s, lineEl, pos) {
     if (!s.karaoke || !lineEl) {
       if (previewKtvEl) clearPreviewKtv(previewKtvEl);
       previewKtvEl = null;
+      previewKtvSpans = [];
       return;
     }
-    if (previewKtvEl && previewKtvEl !== lineEl) clearPreviewKtv(previewKtvEl);
-    previewKtvEl = lineEl;
+    const styleSig = (s.karaoke_color || '#ff4d4d') + '|' + (s.cur_color || '#ffffff');
+    if (previewKtvEl !== lineEl) {
+      if (previewKtvEl) clearPreviewKtv(previewKtvEl);
+      previewKtvEl = lineEl;
+      previewKtvSpans = [];
+      previewKtvStyleSig = '';
+    }
     const textEl = lineEl.querySelector('.text');
     if (!textEl) return;
-    const spans = textEl.querySelectorAll('.w');
-    if (!spans.length) return;
-    const ktv = (getComputedStyle($('stage')).getPropertyValue('--ktv-color') || '#ff4d4d').trim();
-    const base = getComputedStyle(textEl).color;
-    spans.forEach(span => {
+    if (!previewKtvSpans.length || previewKtvStyleSig !== styleSig) {
+      previewKtvColor = s.karaoke_color || '#ff4d4d';
+      previewKtvBase = getComputedStyle(textEl).color;
+      previewKtvSpans = Array.from(textEl.querySelectorAll('.w'));
+      previewKtvSpans.forEach(span => { span._ktvState = -1; });
+      previewKtvStyleSig = styleSig;
+    }
+    previewKtvSpans.forEach(span => {
       const st = Number(span.dataset.start);
       const en = Number(span.dataset.end);
       if (!Number.isFinite(st) || !Number.isFinite(en)) return;
       if (pos >= en) {
+        if (span._ktvState === 1) return;
         span.style.backgroundImage = 'none';
         span.style.webkitBackgroundClip = '';
         span.style.backgroundClip = '';
-        span.style.color = ktv;
+        span.style.color = previewKtvColor;
+        span._ktvState = 1;
       } else if (pos <= st) {
+        if (span._ktvState === 0) return;
         span.style.backgroundImage = 'none';
         span.style.webkitBackgroundClip = '';
         span.style.backgroundClip = '';
         span.style.color = '';
+        span._ktvState = 0;
       } else {
+        if (span._ktvState !== 2) {
+          span.style.color = 'transparent';
+          span.style.webkitBackgroundClip = 'text';
+          span.style.backgroundClip = 'text';
+          span._ktvState = 2;
+        }
         const dur = en - st;
         const p = dur > 0 ? Math.min(1, Math.max(0, (pos - st) / dur)) : 1;
-        const pct = (p * 100).toFixed(1) + '%';
-        span.style.color = 'transparent';
-        span.style.webkitBackgroundClip = 'text';
-        span.style.backgroundClip = 'text';
+        const pct = (p * 100).toFixed(2) + '%';
         span.style.backgroundImage =
-          'linear-gradient(90deg, ' + ktv + ' 0%, ' + ktv + ' ' + pct +
-          ', ' + base + ' ' + pct + ', ' + base + ' 100%)';
+          'linear-gradient(90deg, ' + previewKtvColor + ' 0%, ' + previewKtvColor + ' ' + pct +
+          ', ' + previewKtvBase + ' ' + pct + ', ' + previewKtvBase + ' 100%)';
       }
     });
+    previewKtvLastPos = pos;
+  }
+
+  function tickPreviewKaraoke() {
+    previewKtvFrame = 0;
+    if (!S || !S.karaoke) return;
+    const lineEl = $('previewList').children[previewIdx];
+    const pos = livePos(S);
+    const styleSig = (S.karaoke_color || '#ff4d4d') + '|' + (S.cur_color || '#ffffff');
+    if (pos !== previewKtvLastPos || previewKtvEl !== lineEl || styleSig !== previewKtvStyleSig) {
+      paintPreviewKaraoke(S, lineEl, pos);
+    }
+    previewKtvFrame = requestAnimationFrame(tickPreviewKaraoke);
+  }
+
+  function syncPreviewKaraokeLoop(s) {
+    if (!s || !s.karaoke) {
+      if (previewKtvFrame) cancelAnimationFrame(previewKtvFrame);
+      previewKtvFrame = 0;
+      paintPreviewKaraoke(s || {}, null, 0);
+      previewKtvLastPos = -1;
+      return;
+    }
+    if (!previewKtvFrame) previewKtvFrame = requestAnimationFrame(tickPreviewKaraoke);
   }
 
   function buildPreviewList(lines) {
     previewKtvEl = null;
+    previewKtvSpans = [];
+    previewKtvStyleSig = '';
+    previewKtvLastPos = -1;
     const list = $('previewList');
     list.innerHTML = '';
     lines.forEach((ln) => {
@@ -1273,10 +1365,12 @@
     });
     previewOffTop = null;
     previewScrollSig = '';
+    previewTopSig = '';
     previewIdx = -999;
   }
 
   let previewScrollSig = '';
+  let previewTopSig = '';
   let previewIdx = -999;
 
   function previewContentWidth() {
@@ -1285,7 +1379,7 @@
 
   // 按「过渡完成后的字号」在隐藏盒里量出首行累计高度和可见窗口高度。
   // 字号过渡期间直接读 offsetTop 会拿到中间值，滚动目标会被反复改写。
-  function measurePreviewLayout(start, end) {
+  function measurePreviewLayout(start, end, idx) {
     const list = $('previewList');
     const children = list.children;
     if (!children.length) return { y: 0, span: 0 };
@@ -1301,8 +1395,33 @@
     host.appendChild(box);
     const fe = box.children[start];
     const le = box.children[end];
-    const y = fe ? fe.offsetTop : 0;
-    const span = (fe && le) ? (le.offsetTop + le.offsetHeight - fe.offsetTop) : 0;
+    let y = fe ? fe.offsetTop : 0;
+    let span = (fe && le) ? (le.offsetTop + le.offsetHeight - fe.offsetTop) : 0;
+    // 扇形行带旋转/位移，按文字实际外接范围计算，滚动位置才不会忽上忽下
+    const stage = $('stage');
+    if (stage.dataset.mode === 'fan' && stage.dataset.align !== 'center' && fe) {
+      const br = box.getBoundingClientRect();
+      let minTop = Infinity, maxBottom = -Infinity;
+      for (let i = start; i <= end; i++) {
+        const el = box.children[i];
+        const row = el && el.querySelector('.row');
+        if (!row) continue;
+        const rr = row.getBoundingClientRect();
+        if (rr.top - br.top < minTop) minTop = rr.top - br.top;
+        if (rr.bottom - br.top > maxBottom) maxBottom = rr.bottom - br.top;
+      }
+      if (minTop !== Infinity && maxBottom > minTop) {
+        // 与浮窗一致：以当前行中心为滚动锚点，切行时整列按行距上移
+        const curEl = box.children[idx];
+        if (curEl) {
+          const center = curEl.offsetTop + curEl.offsetHeight / 2;
+          const up = Math.max(0, center - minTop);
+          const down = Math.max(0, maxBottom - center);
+          y = center;
+          span = Math.max(curEl.offsetHeight, 2 * Math.max(up, down));
+        }
+      }
+    }
     host.removeChild(box);
     return { y: y, span: span };
   }
@@ -1319,8 +1438,8 @@
     const other = Math.max(12, Number(s.other_size) || 30);
     // 与浮窗一致：半径与行距成反比（行距越大弧越弯，行距越小弧越平）
     const fanGap = Math.max(0, Number(s.line_gap) || 0);
-    const fanSpacing = other * 1.25 + fanGap;
-    const fanR = Math.min(20000, Math.max(300, 219250 / Math.max(1, fanGap)));
+    const fanSpacing = ((cur + other) / 2) * 1.25 + fanGap;
+    const fanR = Math.min(20000, Math.max(300, 38369 / Math.max(1, fanGap)));
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
       const dist = Math.abs(i - idx);
@@ -1339,7 +1458,7 @@
     const fanOn = s.lyric_mode === 'fan' && (s.align || 'left') !== 'center';
     const right = s.align === 'right';
     if (fanOn) {
-      const stepRad = Math.min(15, Math.max(0.1, (fanSpacing / fanR) * 180 / Math.PI)) * Math.PI / 180;
+      const stepRad = Math.min(20, Math.max(0.1, (fanSpacing / fanR) * 180 / Math.PI)) * Math.PI / 180;
       const fanDeg = stepRad * 180 / Math.PI;
       const R = fanR * scale;
       const geo = [];
@@ -1351,11 +1470,15 @@
         const el = children[i];
         const d = i - idx;
         const g = geo[i];
-        if (!g || d === 0) { el.style.transform = ''; el.style.transformOrigin = ''; continue; }
+        if (!g || d === 0) {
+          el.style.transform = '';
+          el.style.transformOrigin = right ? 'right center' : 'left center';
+          continue;
+        }
         const phi = d * stepRad;
         const baseY = g.top + g.h / 2;
         const dy = (cy + R * Math.sin(phi)) - baseY;
-        const dx = (right ? 1 : -1) * R * (1 - Math.cos(phi));
+        const dx = (right ? 1 : -1) * Math.min(180 * scale, R * (1 - Math.cos(phi)));
         const rot = (right ? -d : d) * fanDeg;
         el.style.transformOrigin = right ? 'right center' : 'left center';
         el.style.transform = 'translate(' + dx.toFixed(1) + 'px,' +
@@ -1374,18 +1497,25 @@
       const jump = Math.abs(idx - previewIdx) > 1;
       previewScrollSig = sig;
       previewIdx = idx;
-      const measured = measurePreviewLayout(start, end);
+      const measured = measurePreviewLayout(start, end, idx);
       previewOffTop = -measured.y;
       if (jump) list.classList.add('no-anim');
       list.style.transform = 'translateY(' + previewOffTop + 'px)';
-      // 可见窗口垂直居中，避免预览都挤在顶部
-      const viewport = $('lyrics');
-      const top = Math.max(36, Math.round((viewport.clientHeight - measured.span) / 2 + 6));
-      list.dataset.top = String(top);
-      list.style.top = top + 'px';
+      // 扇形以当前行为中心；平行模式按可见范围居中。只在布局设置变化时重设
+      const topSig = [prev, next, scale.toFixed(3), cur, other,
+                      s.line_gap, s.max_chars, s.font_family,
+                      s.lyric_mode || 'parallel', s.align || 'left'].join('|');
+      if (topSig !== previewTopSig) {
+        previewTopSig = topSig;
+        const viewport = $('lyrics');
+        const top = fanOn
+          ? Math.round(viewport.clientHeight / 2)
+          : Math.max(36, Math.round((viewport.clientHeight - measured.span) / 2 + 6));
+        list.dataset.top = String(top);
+        list.style.top = top + 'px';
+      }
       if (jump) requestAnimationFrame(() => list.classList.remove('no-anim'));
     }
-    paintPreviewKaraoke(s, children[idx], livePos(s));
   }
 
   function updatePreview(s) {
@@ -1435,6 +1565,7 @@
       }
       renderPreviewRows(s, sample, 1, scale);
     }
+    syncPreviewKaraokeLoop(s);
 
     const match = PRESETS.find(p =>
       p.cur.toLowerCase() === String(s.cur_color).toLowerCase() &&
@@ -1526,7 +1657,7 @@
     $('artist').textContent = s.artist || '';
     $('liveText').textContent = playing ? '播放中' : '已暂停';
     $('lamp').classList.toggle('off', !playing);
-    $('verText').textContent = 'v' + (s.version || '0.9.2') + ' 公测';
+    $('verText').textContent = 'v' + (s.version || '0.9.3') + ' 公测';
 
     const pos = livePos(S);
     const dur = Number(s.duration_ms) || 0;

@@ -25,7 +25,7 @@ from app_paths import (
     CONFIG_PATH, STATE_PATH, CMD_PATH, WORKER_LOG,
 )
 
-VERSION = "0.9.2"
+VERSION = "0.9.3"
 
 # 窗口/任务栏图标：放在 public 下，源码运行与打包后都能直接读到
 ICON_PATH = os.path.join(PUBLIC_DIR, "app.ico")
@@ -257,7 +257,7 @@ class Api:
         return "ok"
     def set_triangle(self, on): return self._set("triangle", bool(on))
     def set_tri_size(self, v): return self._set("tri_size", max(8, min(60, int(v))))
-    def set_line_gap(self, v): return self._set("line_gap", max(0, min(60, int(v))))
+    def set_line_gap(self, v): return self._set("line_gap", max(0, min(100, int(v))))
     def set_prev_rows(self, v): return self._set("prev_rows", max(0, min(5, int(v))))
     def set_next_rows(self, v): return self._set("next_rows", max(0, min(5, int(v))))
     def set_scroll_speed(self, v): return self._set("scroll_speed", max(0.1, min(1.5, float(v))))
@@ -434,8 +434,8 @@ def main():
     console_url = Path(os.path.join(PUBLIC_DIR, "console.html")).as_uri()
 
     console = webview.create_window(
-        "简流 个性化歌词（酷狗版）v0.9.2 公测", console_url,
-        width=1280, height=900,
+        "简流 个性化歌词（酷狗版）v0.9.3 公测", console_url,
+        width=1400, height=1000,
         frameless=True, easy_drag=False, resizable=False,
         js_api=api,
     )

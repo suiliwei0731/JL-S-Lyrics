@@ -5,7 +5,7 @@ Unicode true
 
 !define APP_NAME "简流 个性化歌词（酷狗版）"
 !define APP_EXE "TiktokLiveBroadcast-PersonalizedLyricsTool.exe"
-!define APP_VERSION "0.9.2"
+!define APP_VERSION "0.9.3"
 !define APP_PUBLISHER "简流"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiktokLiveBroadcast-PersonalizedLyricsTool"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"

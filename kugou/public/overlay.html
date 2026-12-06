@@ -33,7 +33,7 @@
   .list {
     position: absolute;
     left: 0; right: 0; top: var(--pad-top);
-    padding: 0 40px;
+    padding: 0 calc(40px + var(--fan-pad-right, 0px)) 0 calc(40px + var(--fan-pad-left, 0px));
     transition: transform var(--speed) cubic-bezier(.22,.61,.36,1);
     will-change: transform;
   }
@@ -138,6 +138,9 @@
 
   function build(lines) {
     ktvIdx = -1;
+    ktvSpans = [];
+    ktvStyleSig = '';
+    ktvLastPos = -1;
     list.innerHTML = '';
     lines.forEach((ln, i) => {
       const div = document.createElement('div');
@@ -182,6 +185,10 @@
     stage.className = 'skin-' + s.skin;
     stage.dataset.align = s.align;
     stage.dataset.mode = (s.lyric_mode === 'fan') ? 'fan' : 'parallel';
+    // 外圈行向对齐侧偏移，预留同侧内边距，避免字被窗口边缘裁掉
+    const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
+    stage.style.setProperty('--fan-pad-left', (fanPad && s.align !== 'right') ? fanPad + 'px' : '0px');
+    stage.style.setProperty('--fan-pad-right', (fanPad && s.align === 'right') ? fanPad + 'px' : '0px');
     stage.classList.toggle('hide-tri', !s.triangle);
     stage.style.setProperty('--font', '"' + s.font_family + '", "' + s.font_family + '", sans-serif');
     stage.style.setProperty('--cur-color', s.cur_color);
@@ -220,14 +227,16 @@
   // 半径与行距成反比：行距越大半径越小（弧更弯），行距越小半径越大（弧更平）。
   function fanRadius(s) {
     const gap = Math.max(0, Number(s.line_gap) || 0);
-    return Math.min(20000, Math.max(300, 219250 / Math.max(1, gap)));
+    return Math.min(20000, Math.max(300, 38369 / Math.max(1, gap)));
   }
 
   // 用隐藏测量盒量出每一行的最终布局位置（字号过渡期间 offsetHeight 是中间值）
   function fanGeometry(end) {
     const box = document.createElement('div');
     box.className = 'measure-box';
-    box.style.width = Math.max(40, (window.innerWidth || 0) - 80) + 'px';
+    const sc = stateCache || {};
+    const fanPad = (sc.lyric_mode === 'fan' && sc.align !== 'center') ? 180 : 0;
+    box.style.width = Math.max(40, (window.innerWidth || 0) - 80 - fanPad) + 'px';
     for (let i = 0; i <= end; i++) {
       const src = list.children[i];
       if (!src) break;
@@ -257,13 +266,16 @@
       return;
     }
     const other = Math.max(12, Number(s.other_size) || 30);
+    const cur = Math.max(12, Number(s.cur_size) || 64);
     const gap = Math.max(0, Number(s.line_gap) || 0);
-    const spacing = other * 1.25 + gap;
+    // 弧长间距取当前行与上下行的平均行高，切行时新当前行不会向下回跳
+    const spacing = ((cur + other) / 2) * 1.25 + gap;
     const R = fanRadius(s);
     // 相邻行的弧长间距约等于设定行距，角度由「行距 / 半径」得到
-    const stepRad = Math.min(15, Math.max(0.1, (spacing / R) * 180 / Math.PI)) * Math.PI / 180;
+    const stepRad = Math.min(20, Math.max(0.1, (spacing / R) * 180 / Math.PI)) * Math.PI / 180;
     const stepDeg = stepRad * 180 / Math.PI;
-    const last = Math.min(children.length - 1, idx + Math.max(0, next));
+    // 所有行都预先排到扇形位置（含还未进场的行），进场时才不会从水平位置临时旋转过去
+    const last = children.length - 1;
     const geo = fanGeometry(last);
     if (!geo[idx]) return;
     const cy = geo[idx].top + geo[idx].h / 2;   // 固定的圆心高度
@@ -272,11 +284,17 @@
       const el = children[i];
       const d = i - idx;
       const g = geo[i];
-      if (!g || d === 0) { clearFan(el); continue; }
+      if (!g || d === 0) {
+        // 当前行回到水平时仍以对齐侧为轴，避免轴心突然跳到中心、看起来像反向旋转
+        el.style.transform = '';
+        el.style.transformOrigin = right ? 'right center' : 'left center';
+        continue;
+      }
       const phi = d * stepRad;
       const baseY = g.top + g.h / 2;
       const dy = (cy + R * Math.sin(phi)) - baseY;      // 沿圆弧落位
-      const dx = (right ? 1 : -1) * R * (1 - Math.cos(phi));
+      // 外圈行向对齐侧偏移：左对齐时整体向左，当前行最靠右
+      const dx = (right ? 1 : -1) * Math.min(180, R * (1 - Math.cos(phi)));
       const rot = (right ? -d : d) * stepDeg;
       el.style.transformOrigin = right ? 'right center' : 'left center';
       el.style.transform = 'translate(' + dx.toFixed(2) + 'px,' +
@@ -335,7 +353,8 @@
     if (start > end) return null;
     const box = document.createElement('div');
     box.className = 'measure-box';
-    box.style.width = Math.max(40, winWidth - 80) + 'px';
+    const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
+    box.style.width = Math.max(40, winWidth - 80 - fanPad) + 'px';
     for (let i = 0; i <= end; i++) {
       const src = children[i];
       if (!src) continue;
@@ -367,8 +386,17 @@
         if (bottom > maxBottom) maxBottom = bottom;
       }
       if (minTop !== Infinity && maxBottom > minTop) {
-        target = minTop;
-        span = maxBottom - minTop;
+        // 以「当前行中心」为滚动锚点：当前行始终居中，切行时整列按行距匀速上移；
+        // 旋转外扩的部分按上下较大的那一侧对称留白，斜行两端不会被裁掉。
+        const curEl = box.children[idx];
+        if (curEl) {
+          const center = curEl.offsetTop + curEl.offsetHeight / 2;
+          const up = Math.max(0, center - minTop);
+          const down = Math.max(0, maxBottom - center);
+          const h = Math.max(curEl.offsetHeight, 2 * Math.max(up, down));
+          target = center - h / 2;
+          span = h;
+        }
       }
     }
     stage.removeChild(box);
@@ -433,7 +461,8 @@
   function computeWidth(s) {
     const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
     const em = Number(s.cur_size) || 64;
-    return Math.max(120, Math.min(2000, Math.ceil((maxChars + 1.5) * em + 100)));
+    const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
+    return Math.max(120, Math.min(2300, Math.ceil((maxChars + 1.5) * em + 100 + fanPad)));
   }
 
   function visibleRange(total, idx, prev, next, extraTop) {
@@ -575,6 +604,12 @@
   }
 
   let ktvIdx = -1;
+  let ktvSpans = [];
+  let ktvStyleSig = '';
+  let ktvColor = '#ff4d4d';
+  let ktvBase = '#ffffff';
+  let ktvFrame = 0;
+  let ktvLastPos = -1;
 
   function clearKtvLine(lineEl) {
     if (!lineEl) return;
@@ -583,57 +618,91 @@
       w.style.backgroundImage = 'none';
       w.style.webkitBackgroundClip = '';
       w.style.backgroundClip = '';
+      w._ktvState = -1;
     });
   }
 
-  // 逐字/逐词上色：span 自然参与折行，当前字用渐变做平滑扫光
+  // 逐字/逐词上色：仅当前字每帧更新渐变，其余字只在状态变化时写样式。
   function updateKaraoke(idx, s, pos) {
-    if (!s.karaoke) {
-      if (ktvIdx >= 0) {
-        clearKtvLine(list.children[ktvIdx]);
-        ktvIdx = -1;
-      }
-      return;
-    }
     const children = list.children;
     if (idx < 0 || idx >= children.length) return;
-    if (ktvIdx !== idx) {
-      if (ktvIdx >= 0) clearKtvLine(children[ktvIdx]);
-      ktvIdx = idx;
-    }
     const lineEl = children[idx];
     const textEl = lineEl.querySelector('.text');
     if (!textEl) return;
-    const spans = textEl.querySelectorAll('.w');
-    if (!spans.length) return;
-    const ktv = (getComputedStyle(stage).getPropertyValue('--ktv-color') || '#ff4d4d').trim();
-    const base = getComputedStyle(textEl).color;
-    spans.forEach(span => {
+    const styleSig = (s.karaoke_color || '#ff4d4d') + '|' + (s.cur_color || '#ffffff');
+    if (ktvIdx !== idx) {
+      if (ktvIdx >= 0) clearKtvLine(children[ktvIdx]);
+      ktvIdx = idx;
+      ktvSpans = [];
+      ktvStyleSig = '';
+    }
+    if (!ktvSpans.length || ktvStyleSig !== styleSig) {
+      ktvColor = s.karaoke_color || '#ff4d4d';
+      ktvBase = getComputedStyle(textEl).color;
+      ktvSpans = Array.from(textEl.querySelectorAll('.w'));
+      ktvSpans.forEach(span => { span._ktvState = -1; });
+      ktvStyleSig = styleSig;
+    }
+    ktvSpans.forEach(span => {
       const st = Number(span.dataset.start);
       const en = Number(span.dataset.end);
       if (!Number.isFinite(st) || !Number.isFinite(en)) return;
       if (pos >= en) {
+        if (span._ktvState === 1) return;
         span.style.backgroundImage = 'none';
         span.style.webkitBackgroundClip = '';
         span.style.backgroundClip = '';
-        span.style.color = ktv;
+        span.style.color = ktvColor;
+        span._ktvState = 1;
       } else if (pos <= st) {
+        if (span._ktvState === 0) return;
         span.style.backgroundImage = 'none';
         span.style.webkitBackgroundClip = '';
         span.style.backgroundClip = '';
         span.style.color = '';
+        span._ktvState = 0;
       } else {
+        if (span._ktvState !== 2) {
+          span.style.color = 'transparent';
+          span.style.webkitBackgroundClip = 'text';
+          span.style.backgroundClip = 'text';
+          span._ktvState = 2;
+        }
         const dur = en - st;
         const p = dur > 0 ? Math.min(1, Math.max(0, (pos - st) / dur)) : 1;
-        const pct = (p * 100).toFixed(1) + '%';
-        span.style.color = 'transparent';
-        span.style.webkitBackgroundClip = 'text';
-        span.style.backgroundClip = 'text';
+        const pct = (p * 100).toFixed(2) + '%';
         span.style.backgroundImage =
-          'linear-gradient(90deg, ' + ktv + ' 0%, ' + ktv + ' ' + pct +
-          ', ' + base + ' ' + pct + ', ' + base + ' 100%)';
+          'linear-gradient(90deg, ' + ktvColor + ' 0%, ' + ktvColor + ' ' + pct +
+          ', ' + ktvBase + ' ' + pct + ', ' + ktvBase + ' 100%)';
       }
     });
+    ktvLastPos = pos;
+  }
+
+  function tickKaraoke() {
+    ktvFrame = 0;
+    const s = stateCache;
+    if (!s || !s.karaoke || !built || !s.lines || !s.lines.length) return;
+    const pos = livePos(s);
+    const styleSig = (s.karaoke_color || '#ff4d4d') + '|' + (s.cur_color || '#ffffff');
+    if (pos !== ktvLastPos || ktvIdx !== lastIdx || styleSig !== ktvStyleSig) {
+      updateKaraoke(lastIdx, s, pos);
+    }
+    ktvFrame = requestAnimationFrame(tickKaraoke);
+  }
+
+  function syncKaraokeLoop(s) {
+    const active = !!(s && s.karaoke && s.lines && s.lines.length);
+    if (!active) {
+      if (ktvFrame) cancelAnimationFrame(ktvFrame);
+      ktvFrame = 0;
+      if (ktvIdx >= 0) clearKtvLine(list.children[ktvIdx]);
+      ktvIdx = -1;
+      ktvSpans = [];
+      ktvLastPos = -1;
+      return;
+    }
+    if (!ktvFrame) ktvFrame = requestAnimationFrame(tickKaraoke);
   }
 
   function livePos(s) {
@@ -674,6 +743,7 @@
   function render(s) {
     stateCache = s;
     applyVars(s);
+    syncKaraokeLoop(s);
     const sig = linesSig(s.lines || []);
     if (sig !== lastSig) {
       lastSig = sig; built = false; lastIdx = -999; lastPrev = -1; lastNext = -1;
@@ -722,7 +792,6 @@
       applyScroll(idx, prev, true);
     }
     placeTriangle(idx);
-    updateKaraoke(idx, s, pos);
     scheduleFit(s, idx, prev, next);
   }
 
