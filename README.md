@@ -50,8 +50,8 @@
 在 Releases 页面最下方的 **Source code (zip)** 下载源码压缩包，或直接克隆仓库：
 
 ```powershell
-git clone https://github.com/suiliwei0731/Tiktok-live-broadcast---personalized-lyrics-tool.git
-cd Tiktok-live-broadcast---personalized-lyrics-tool
+git clone https://github.com/suiliwei0731/JL-S-Lyrics.git
+cd JL-S-Lyrics
 pip install -r requirements.txt
 python kugou\app.py
 ```
@@ -192,9 +192,15 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 
 ## 版本与命名规范
 
+- **JL**：「简流」品牌标识。
+- **S**：简流旗下专用于抖音直播伴侣的歌词工具产品。
+- **GitHub 仓库**：`JL-S-Lyrics`，保留品牌产品前缀，并用简短的 `Lyrics` 表明工具内容；完整平台和功能说明放在仓库 About，便于推广与检索。
+- **安装附件**：继续使用 `JL-S-PLT` 短封装基名。
+
 | 项目 | 规则 | 示例 |
 | --- | --- | --- |
 | 产品主名 | 简流 个性化歌词 | — |
+| GitHub 仓库 | 品牌产品前缀 + 简短工具内容 | `JL-S-Lyrics` |
 | 封装基名 | 主程序安装包与运行库安装包的统一前缀 | `JL-S-PLT` |
 | 源码目录 | 小写平台名 | `kugou/` |
 | 可执行文件 | 主程序名 | `TiktokLiveBroadcast-PersonalizedLyricsTool.exe` |
@@ -204,7 +210,7 @@ powershell -ExecutionPolicy Bypass -File kugou\build\build.ps1
 | Release 标签 | `v<version>` | `v0.9.3` |
 | 桌面快捷方式 | 简流 个性化歌词（<平台>版） | 简流 个性化歌词（酷狗版） |
 
-> 主程序名与仓库名对齐；酷狗版标识保留在中文显示名与数据子目录 `Kugou`。  
+> 仓库名用于推广和检索，安装包名用于分发，主程序与浮窗进程名用于直播伴侣窗口捕获，三者无需强制一致；酷狗版标识保留在中文显示名与数据子目录 `Kugou`。  
 > 公测版从 `v0.9.0` 起重新编号；早期内部 1.0.x 构建不再沿用。
 
 ---
