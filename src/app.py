@@ -143,7 +143,7 @@ class Api:
                 if "karaoke" not in saved:
                     self.cfg["karaoke"] = True
                 self._migrated = True
-            # 无效的播放器 id（如已移除的网易云）回退默认播放器（酷狗）并回写配置
+            # 无效的播放器 id 回退默认播放器（酷狗）并回写配置
             if self.cfg.get("player") not in {p["id"] for p in PLAYERS}:
                 self.cfg["player"] = "kugou"
                 self._migrated = True

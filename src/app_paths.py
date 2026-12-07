@@ -5,9 +5,8 @@
 - 可写数据（配置/状态/歌词缓存/日志）统一放
   %LOCALAPPDATA%\\TiktokLiveBroadcast-PersonalizedLyricsTool\\<版本名>，
   安装到只读目录时也能正常保存。
-- 首次启动会把旧版 %LOCALAPPDATA%\\DouyinLiveSing\\Kugou、
-  %LOCALAPPDATA%\\TiktokLiveBroadcast-PersonalizedLyricsTool\\Kugou 与
-  %LOCALAPPDATA%\\GCLyrics 的数据迁移过来。
+- 首次启动会检查并把本机已有数据目录迁移过来，
+  兼容早期的 %LOCALAPPDATA%\\DouyinLiveSing\\Kugou 与 %LOCALAPPDATA%\\GCLyrics。
 """
 import os
 import shutil
@@ -38,7 +37,7 @@ CACHE_DIR = os.path.join(DATA_DIR, "cache")
 
 
 def _migrate_legacy_data():
-    """旧版数据目录 → 新版；只在新目录尚不存在时迁移一次。"""
+    """已有数据目录 → 当前目录；只在新目录尚不存在时迁移一次。"""
     if os.path.exists(DATA_DIR):
         return
     for src in LEGACY_DATA_DIRS:
