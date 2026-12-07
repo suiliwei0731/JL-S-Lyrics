@@ -19,8 +19,13 @@ src/build/pyinstaller/
 src/build/webview2/
 src/release/
 
+# 临时文件
+*.tmp
+
 # 内部资料（不公开）
 design/
+.screenshots/
+.uploads/
 
 # IDE / 系统
 .vscode/
