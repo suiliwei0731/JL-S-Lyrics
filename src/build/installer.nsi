@@ -72,7 +72,7 @@ Section "主程序" SecMain
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
   CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
   CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXE}"
-  ; 清理旧版（酷狗版 / 0.9.3 及更早）留下的桌面与开始菜单快捷方式
+  ; 清理更早版本留下的桌面与开始菜单快捷方式
   Delete "$DESKTOP\简流 个性化歌词（酷狗版）.lnk"
   Delete "$DESKTOP\简流 个性化歌词（标准版）.lnk"
   RMDir /r "$SMPROGRAMS\简流 个性化歌词（酷狗版）"
