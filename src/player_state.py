@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-酷狗播放状态：合并 GSMTC（歌名/歌手/状态）与 UIA（实时进度/时长）。
+播放状态：合并 GSMTC（歌名/歌手/状态）与 UIA（实时进度/时长）。
 后台线程轮询（0.5s），两次采样间用本地时钟插值，使歌词滚动更平滑。
 切歌时自动触发歌词搜索（在独立线程，不阻塞轮询）。
 
@@ -20,6 +20,7 @@ from winsdk.windows.media.control import (
 
 from app_paths import STATE_PATH
 from lyric_provider import LyricProvider
+from players import get_player
 
 TIME_RE = re.compile(r'(\d{1,2}):(\d{2})\s*/\s*(\d{1,2}):(\d{2})')
 
@@ -82,24 +83,28 @@ def _get_window_text(win):
         return ""
 
 
-def _parse_window_track(window_text):
-    """从酷狗主窗口标题解析 (title, artist)。
+def _parse_window_track(window_text, player):
+    """按播放器配置从主窗口标题解析 (title, artist)。
 
-    典型标题：“花粥 - 早起歌 - 酷狗音乐” → (“早起歌”, “花粥”)。
+    酷狗：“花粥 - 早起歌 - 酷狗音乐” → (“早起歌”, “花粥”)；
+    QQ：标题通常是“歌名 - 歌手”，作为 GSMTC 缺失时的兜底。
     解析失败返回空字符串，调用方回退到 GSMTC。
     """
     text = (window_text or "").strip()
-    if not text or "酷狗音乐" not in text:
+    if not text:
         return "", ""
-    core = text.replace("酷狗音乐", "").strip(" -–—")
-    if " - " not in core:
+    # 标题可能带播放器品牌后缀（如“歌名 - 歌手 - QQ音乐”），先去掉
+    brand = player["brand"]
+    if brand and brand in text:
+        text = text.replace(brand, "").strip(" -–—")
+    if " - " not in text:
         return "", ""
-    artist, title = core.split(" - ", 1)
-    artist = artist.strip()
-    title = title.strip()
-    if not title:
+    first, second = text.split(" - ", 1)
+    first, second = first.strip(), second.strip()
+    if not first or not second:
         return "", ""
-    return title, artist
+    # artist_first：标题为「歌手 - 歌名」；否则为「歌名 - 歌手」
+    return (second, first) if player.get("artist_first") else (first, second)
 
 
 def _bfs_find(win, predicate, max_nodes=5000):
@@ -120,11 +125,13 @@ def _bfs_find(win, predicate, max_nodes=5000):
     return None
 
 
-class KugouState:
+class PlayerState:
     POLL_INTERVAL = 0.5  # 秒
     GSMTC_TIMEOUT = 1.5  # GSMTC 兜底读取最长等待，避免拖住切歌更新
 
-    def __init__(self):
+    def __init__(self, player_id="kugou"):
+        self.player_id = player_id
+        self.player = get_player(player_id)
         self.provider = LyricProvider()
         self.lock = threading.Lock()
         self.title = ""
@@ -143,7 +150,7 @@ class KugouState:
         self._last_duration = 0
         self._stop = False
         self._thread = None
-        self._win = None  # 命中后的酷狗窗口缓存，避免每次 tick 全量枚举
+        self._win = None  # 命中后的播放器窗口缓存，避免每次 tick 全量枚举
         self._restore_last_state()
 
     def _restore_last_state(self):
@@ -208,6 +215,7 @@ class KugouState:
             if self.duration_s > 0:
                 interp = min(interp, self.duration_s)
             return {
+                "player": self.player_id,
                 "title": self.title,
                 "artist": self.artist,
                 "playing": self.playing,
@@ -227,48 +235,37 @@ class KugouState:
                 try:
                     self._tick()
                 except Exception as e:
-                    print(f"[kugou] tick error: {e!r}", flush=True)
+                    print(f"[player] tick error: {e!r}", flush=True)
                 time.sleep(self.POLL_INTERVAL)
 
     def _find_window(self):
-        """全局查找酷狗主窗口：进程名含 kugou 或标题含“酷狗”。
+        """全局查找当前播放器的主窗口。
 
-        不依赖安装路径/注册表；命中后缓存在 _win，句柄失效才重新全局扫描。
+        进程名 / 标题品牌来自 players 注册表；命中后缓存 _win，句柄失效才重新扫描。
+        QQ 以 GSMTC 为主，窗口只用于连接判断和标题兜底。
         """
         win = self._win
         if win is not None:
             try:
                 if win.Exists(0, 0):
-                    # 主窗口标题带“歌手 - 歌名 - 酷狗音乐”；只有品牌名的
-                    # 是辅助窗口，不能继续用，否则会读不到歌曲/进度。
-                    text = _get_window_text(win)
-                    if "酷狗音乐" in text and " - " in text:
+                    if self._window_score(_get_proc_name(win.ProcessId),
+                                          _get_window_text(win),
+                                          win.Name) >= 0:
                         return win
             except Exception:
                 pass
             self._win = None
-        # 酷狗有多个同进程顶层窗口，必须优先选带当前歌曲标题的主窗口，
-        # 不能拿枚举到的第一个（可能是隐藏辅助窗口，标题为空）。
+        # 同进程可能有多个顶层窗口，优先选带当前歌曲标题的那个
         best = None
         best_score = -1
         try:
             for w in auto.GetRootControl().GetChildren():
                 try:
-                    proc = _get_proc_name(w.ProcessId).lower()
-                    uia_name = (w.Name or "").strip()
-                    win_text = _get_window_text(w)
-                    if "kugou" not in proc and "酷狗音乐" not in win_text \
-                            and not uia_name.startswith("酷狗音乐"):
-                        continue
-                    if " - " in win_text and "酷狗音乐" in win_text:
-                        score = 3      # 主窗口，标题里有歌手/歌名
-                    elif "酷狗音乐" in win_text or uia_name.startswith("酷狗音乐"):
-                        score = 2      # 酷狗窗口，但暂无歌曲
-                    else:
-                        score = 1      # 仅进程名命中
+                    score = self._window_score(_get_proc_name(w.ProcessId),
+                                               _get_window_text(w), w.Name)
                     if score > best_score:
                         best, best_score = w, score
-                        if score == 3:
+                        if score >= 3:
                             break
                 except Exception:
                     continue
@@ -277,42 +274,90 @@ class KugouState:
         self._win = best
         return best
 
-    def _read_gsmtc(self):
-        """读取 GSMTC 会话，只作为窗口标题不可用时的兜底。
+    def _window_score(self, proc, text, uia_name):
+        """给顶层窗口打分；-1 表示不是当前播放器的窗口。"""
+        proc = (proc or "").lower()
+        text = (text or "").strip()
+        uia_name = (uia_name or "").strip()
+        brand = self.player["brand"]
+        proc_hit = any(k in proc for k in self.player["proc"])
+        text_hit = brand in text or uia_name.startswith(brand)
+        if not proc_hit and not text_hit:
+            return -1
+        if self.player["title_source"] == "window":
+            # 酷狗：优先带「歌手 - 歌名 - 酷狗音乐」的主窗口
+            if brand in text and " - " in text:
+                return 3
+            if brand in text or uia_name.startswith(brand):
+                return 2
+            return 1
+        # QQ：GSMTC 为主，窗口只要属于该进程即可
+        return 2 if " - " in text else 1
 
-        GSMTC 偶发卡住时不能拖住整个采集 tick，否则切歌后要等很久才更新
-        歌名/歌词；这里把超时压到 GSMTC_TIMEOUT。
+    def _read_gsmtc(self):
+        """读取当前播放器的 GSMTC 会话。
+
+        返回 (title, artist, playing, session_found, pos_ms, dur_ms)。
+        QQ 的进度也来自这里的 timeline；酷狗仅作兜底。
         """
         g_title = g_artist = ""
         g_playing = None
         g_session = False
+        g_pos_ms = g_dur_ms = None
         try:
-            mgr = _await_op(SessionManager.request_async(), timeout=GSMTC_TIMEOUT)
+            mgr = _await_op(SessionManager.request_async(), timeout=self.GSMTC_TIMEOUT)
             for s in mgr.get_sessions():
                 aumid = (s.source_app_user_model_id or "").lower()
-                if "kugou" not in aumid and "酷狗" not in aumid:
+                if not any(k in aumid for k in self.player["aumid"]):
                     continue
                 g_session = True
-                props = _await_op(s.try_get_media_properties_async(), timeout=GSMTC_TIMEOUT)
+                props = _await_op(s.try_get_media_properties_async(), timeout=self.GSMTC_TIMEOUT)
                 info = s.get_playback_info()
                 g_title = props.title or ""
                 g_artist = props.artist or ""
                 g_playing = (info.playback_status == STATUS_PLAYING)
+                try:
+                    g_pos_ms, g_dur_ms = self._read_timeline(s, g_playing)
+                except Exception:
+                    pass
                 break
         except Exception:
             pass
-        return g_title, g_artist, g_playing, g_session
+        return g_title, g_artist, g_playing, g_session, g_pos_ms, g_dur_ms
+
+    def _read_timeline(self, session, playing):
+        """从 GSMTC timeline 读取进度/时长（毫秒），并补偿采样延迟。"""
+        tl = session.get_timeline_properties()
+        if tl is None:
+            return None, None
+        pos = tl.position.total_seconds() if tl.position is not None else 0.0
+        end = tl.end_time.total_seconds() if tl.end_time is not None else 0.0
+        # position 记录的是 last_updated_time 时刻的位置；播放中要补上这段时间
+        try:
+            from datetime import datetime, timezone
+            lu = tl.last_updated_time
+            if lu is not None:
+                if lu.tzinfo is None:
+                    lu = lu.replace(tzinfo=timezone.utc)
+                age = (datetime.now(timezone.utc) - lu).total_seconds()
+                if playing and 0 <= age < 60:
+                    pos += age
+        except Exception:
+            pass
+        pos_ms = int(max(0.0, pos) * 1000)
+        dur_ms = int(max(0.0, end) * 1000) if end > 0 else None
+        return pos_ms, dur_ms
 
     def _tick(self):
-        # 1) 先读 UIA/窗口标题：窗口标题与进度同源，切歌后应立即更新
+        # 1) 找播放器窗口（连接判断 + 标题兜底），酷狗再用 UIA 读实时进度
         u_pos_ms = u_dur_ms = None
         u_playing = None
         w_title = w_artist = ""
         win = self._find_window()
         if win:
-            w_title, w_artist = _parse_window_track(_get_window_text(win))
-        try:
-            if win:
+            w_title, w_artist = _parse_window_track(_get_window_text(win), self.player)
+        if win and self.player["progress"] == "uia":
+            try:
                 slider = _bfs_find(win, lambda c: c.ControlTypeName == "SliderControl"
                                    and c.Name == "进度")
                 if slider:
@@ -337,29 +382,34 @@ class KugouState:
                                 and c.Name in ("播放", "暂停"))
                 if btn:
                     u_playing = (btn.Name == "暂停")
-        except Exception:
-            pass
+            except Exception:
+                pass
 
-        # 2) GSMTC 仅在窗口标题不可用时兜底；有窗口标题就不等它
+        # 2) GSMTC：QQ 必读；酷狗有窗口标题时跳过，避免拖慢切歌
         g_title = g_artist = ""
         g_playing = None
         g_session = False
-        if not w_title:
-            g_title, g_artist, g_playing, g_session = self._read_gsmtc()
-        else:
+        g_pos_ms = g_dur_ms = None
+        if self.player["title_source"] == "gsmtc" or not w_title:
+            g_title, g_artist, g_playing, g_session, g_pos_ms, g_dur_ms = self._read_gsmtc()
+        if w_title and not g_title:
             g_title, g_artist = w_title, w_artist
 
         connected = win is not None or g_session
         playing = g_playing if g_playing is not None else (
             u_playing if u_playing is not None else self.playing)
 
-        # 进度条偶发返回异常值（单位错乱/控件切换）时过滤，避免位置或时长变成离谱数字
-        if u_pos_ms is not None and u_pos_ms < 0:
-            u_pos_ms = None
-        if u_dur_ms is not None and not (5000 <= u_dur_ms <= 24 * 3600 * 1000):
-            u_dur_ms = None
-        if u_pos_ms is not None and u_dur_ms and u_pos_ms > u_dur_ms + 5000:
-            u_pos_ms = None
+        # 位置/时长：UIA 优先，其次 GSMTC timeline
+        pos_ms = u_pos_ms if u_pos_ms is not None else g_pos_ms
+        dur_ms = u_dur_ms if u_dur_ms is not None else g_dur_ms
+
+        # 偶发异常值（单位错乱/控件切换）过滤，避免位置或时长变成离谱数字
+        if pos_ms is not None and pos_ms < 0:
+            pos_ms = None
+        if dur_ms is not None and not (5000 <= dur_ms <= 24 * 3600 * 1000):
+            dur_ms = None
+        if pos_ms is not None and dur_ms and pos_ms > dur_ms + 5000:
+            pos_ms = None
 
         need_fetch = False
         with self.lock:
@@ -367,10 +417,10 @@ class KugouState:
             if g_title:
                 self.title = g_title
                 self.artist = g_artist
-            if u_dur_ms:
-                self.duration_s = u_dur_ms / 1000.0
-            if u_pos_ms is not None:
-                self._uia_pos_s = u_pos_ms / 1000.0
+            if dur_ms:
+                self.duration_s = dur_ms / 1000.0
+            if pos_ms is not None:
+                self._uia_pos_s = pos_ms / 1000.0
                 self._uia_read_time = time.monotonic()
             self.playing = playing
 
@@ -385,6 +435,7 @@ class KugouState:
             # 普通 Lock 不可重入，在锁内调用会死锁）
             title_changed = (self.title != self._last_title or self.artist != self._last_artist)
             dur_changed = (self.duration_s and self.duration_s != self._last_duration)
+
             if (title_changed or (dur_changed and not self.lines)) and self.title:
                 self._last_title = self.title
                 self._last_artist = self.artist

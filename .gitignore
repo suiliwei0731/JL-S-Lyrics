@@ -7,21 +7,19 @@ venv/
 
 # 运行时数据（用户本机生成，不提交）
 *.log
-kugou/state.json
-kugou/cmd.json
-kugou/worker.err.log
-kugou/config.json
-kugou/cache/
+src/state.json
+src/cmd.json
+src/worker.err.log
+src/config.json
+src/cache/
 
 # 构建产物
-kugou/dist/
-kugou/build/pyinstaller/
-kugou/build/webview2/
-kugou/release/
+src/dist/
+src/build/pyinstaller/
+src/build/webview2/
+src/release/
 
 # 内部资料（不公开）
-抖音直播伴侣-个性化歌词_PRD.md
-抖音直播伴侣-个性化歌词_项目计划书.md
 design/
 
 # IDE / 系统

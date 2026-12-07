@@ -37,6 +37,9 @@
     transition: transform var(--speed) cubic-bezier(.22,.61,.36,1);
     will-change: transform;
   }
+  /* 关闭滚动动画：切行立即完成，避免单行模式残留过渡 */
+  #stage.no-scroll .list,
+  #stage.no-scroll .line { transition: none !important; }
 
   .line {
     margin: calc(var(--line-gap) * 0.5) 0;
@@ -50,8 +53,21 @@
                 opacity var(--speed) ease,
                 color 0s;
   }
-  /* 扇形模式：行的两端可能随旋转伸出原行框，不能再裁剪 */
-  #stage[data-mode="fan"] .line { overflow: visible; }
+  /* 竖向：每句是一列，多句并排排列，不再上下堆叠 */
+  #stage[data-vertical="1"] .list {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--line-gap);
+  }
+  /* 右对齐：未来句排在当前句左侧，当前句始终贴着右侧对齐边 */
+  #stage[data-vertical="1"][data-align="right"] .list { flex-direction: row-reverse; }
+  #stage[data-vertical="1"] .line { flex: none; margin: 0; }
+  /* 扇形/信笺模式：行或行内分段会伸出原行框，不能再裁剪 */
+  #stage[data-mode="fan"] .line,
+  #stage[data-mode="letter"] .line { overflow: visible; }
+  /* 双行横向错位：偏移后的文字可能超出原行框，不能裁剪 */
+  #stage[data-rows="2"]:not([data-vertical="1"]) .line { overflow: visible; }
   /* 三角相对整段文字垂直居中（折行时居中于多行中间，而不是第一行） */
   .line .row { display: inline-flex; align-items: center; justify-content: flex-start; }
   /* 单行最大字数：超出自动折行（仅显示层，不影响歌词时间） */
@@ -60,6 +76,26 @@
     white-space: normal;
     word-break: break-all;
     max-width: calc(var(--max-chars) * 1em + 2px);
+  }
+  /* 信笺：只显示当前句 */
+  #stage[data-mode="letter"] .line .text { display: block; }
+  /* 竖向：单字正立、从上到下排；左/中朝右成列，右对齐朝左成列 */
+  #stage[data-vertical="1"] .line { white-space: nowrap; }
+  #stage[data-vertical="1"] .line .text {
+    display: inline-block;
+    writing-mode: vertical-lr;
+    text-orientation: upright;
+    max-width: none;
+    max-height: calc(var(--max-chars) * 1.08em);
+    white-space: normal;
+    word-break: break-all;
+  }
+  #stage[data-vertical="1"][data-align="right"] .line .text { writing-mode: vertical-rl; }
+  /* 模糊加载：未唱到的字更大、模糊、半透明，到点恢复清晰 */
+  #stage.reveal-on .line.current .text .w { display: inline-block; }
+  #stage.reveal-on .line.current .text .w {
+    transition: opacity .18s ease, filter .18s ease,
+                transform .18s cubic-bezier(.22,1,.36,1);
   }
   /* 三角：内联在当前行 row 里，与文字一体对齐（左中右自动跟随 align） */
   .line .tri {
@@ -86,6 +122,12 @@
     font-family: var(--font);
     font-size: var(--other-size);
     color: var(--other-color);
+  }
+  /* 双行：组内上一句已完成 / 下一句待加载，都用当前歌词的颜色和字号 */
+  .line.donecur,
+  .line.pendcur {
+    font-family: var(--font);
+    color: var(--cur-color);
   }
   .line.other.near { opacity: 0.85; }
   .line.other.far  { opacity: 0.45; }
@@ -122,25 +164,30 @@
 </style>
 </head>
 <body>
-  <div id="stage" class="skin-default" data-align="left">
+  <div id="stage" data-align="left">
     <div class="list" id="list"></div>
   </div>
 
 <script>
   const stage = document.getElementById('stage');
   const list = document.getElementById('list');
+  // 与后端 players.py 的 id / 名称保持一致
+  const PLAYER_NAMES = { kugou: '酷狗音乐', qq: 'QQ音乐' };
   let built = false;
   let lastIdx = -999;
   let lastPrev = -1;
   let lastNext = -1;
   let lastRowSig = '';
   let lastLayoutSig = '';
+  let lastModeKey = '';
 
   function build(lines) {
     ktvIdx = -1;
     ktvSpans = [];
     ktvStyleSig = '';
     ktvLastPos = -1;
+    revealIdx = -1;
+    revealSpans = [];
     list.innerHTML = '';
     lines.forEach((ln, i) => {
       const div = document.createElement('div');
@@ -182,13 +229,21 @@
   }
 
   function applyVars(s) {
-    stage.className = 'skin-' + s.skin;
     stage.dataset.align = s.align;
-    stage.dataset.mode = (s.lyric_mode === 'fan') ? 'fan' : 'parallel';
+    stage.dataset.mode = (s.lyric_mode === 'fan') ? 'fan'
+      : (s.lyric_mode === 'letter' ? 'letter' : 'parallel');
+    stage.dataset.vertical = s.vertical ? '1' : '0';
+    stage.dataset.rows = String(Number(s.letter_rows) === 1 ? 1 : 2);
     // 外圈行向对齐侧偏移，预留同侧内边距，避免字被窗口边缘裁掉
     const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
-    stage.style.setProperty('--fan-pad-left', (fanPad && s.align !== 'right') ? fanPad + 'px' : '0px');
-    stage.style.setProperty('--fan-pad-right', (fanPad && s.align === 'right') ? fanPad + 'px' : '0px');
+    // 信笺双行按拉杆偏移，左右两侧都要留出走位空间
+    const offset = Math.max(0, Math.min(600, Number(s.letter_offset) || 0));
+    const letterPad = (!s.vertical && s.align !== 'center'
+      && Number(s.letter_rows) === 2) ? offset : 0;
+    const padLeft = fanPad ? (s.align !== 'right' ? fanPad : 0) : letterPad;
+    const padRight = fanPad ? (s.align === 'right' ? fanPad : 0) : letterPad;
+    stage.style.setProperty('--fan-pad-left', padLeft + 'px');
+    stage.style.setProperty('--fan-pad-right', padRight + 'px');
     stage.classList.toggle('hide-tri', !s.triangle);
     stage.style.setProperty('--font', '"' + s.font_family + '", "' + s.font_family + '", sans-serif');
     stage.style.setProperty('--cur-color', s.cur_color);
@@ -201,6 +256,8 @@
     const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
     stage.style.setProperty('--max-chars', maxChars);
     stage.classList.toggle('ktv-on', !!s.karaoke);
+    stage.classList.toggle('reveal-on', !!s.karaoke_reveal);
+    stage.classList.toggle('no-scroll', s.scroll_anim === false);
     stage.style.setProperty('--ktv-color', s.karaoke_color || '#ff4d4d');
     stage.classList.toggle('wrap', maxChars > 0);
     const transparent = s.bg_mode === 'transparent';
@@ -235,7 +292,9 @@
     const box = document.createElement('div');
     box.className = 'measure-box';
     const sc = stateCache || {};
-    const fanPad = (sc.lyric_mode === 'fan' && sc.align !== 'center') ? 180 : 0;
+    const fanPad = (sc.lyric_mode === 'fan' && sc.align !== 'center') ? 180
+      : (sc.lyric_mode === 'letter' && !sc.vertical && sc.align !== 'center'
+        ? 2 * (Number(sc.line_gap) || 0) : 0);
     box.style.width = Math.max(40, (window.innerWidth || 0) - 80 - fanPad) + 'px';
     for (let i = 0; i <= end; i++) {
       const src = list.children[i];
@@ -261,7 +320,7 @@
 
   function applyFan(idx, next, s) {
     const children = list.children;
-    if (s.lyric_mode !== 'fan' || s.align === 'center') {
+    if (s.vertical || s.lyric_mode !== 'fan' || s.align === 'center') {
       for (let i = 0; i < children.length; i++) clearFan(children[i]);
       return;
     }
@@ -302,31 +361,84 @@
     }
   }
 
+  // 双行：上一句偏对齐内侧、当前句反向，形成错位；居中不做偏移
+  function applyLetterOffsets(s) {
+    const on = !s.vertical && Number(s.letter_rows) === 2;
+    const step = Math.max(0, Math.min(600, Number(s.letter_offset) || 0));
+    const sign = s.align === 'right' ? -1 : 1;
+    const center = s.align === 'center';
+    const idx = lastIdx;
+    const pairBase = idx - (((idx % 2) + 2) % 2);
+    Array.from(list.children).forEach((el, i) => {
+      const text = el.querySelector('.text');
+      if (!text) return;
+      let dx = 0;
+      if (on && !center && step && !el.classList.contains('off')) {
+        // 组内上句偏对齐内侧、下句反向
+        const lower = i === pairBase + 1;
+        dx = (lower ? step : -step) * sign;
+      }
+      text.style.transform = dx ? 'translateX(' + dx + 'px)' : '';
+    });
+  }
+
   function updateClasses(idx, prev, next, s) {
     const children = list.children;
     const start = idx - prev;
     const end = idx + next;
     const cur = Number(s.cur_size) || 64;
     const other = Math.max(12, Number(s.other_size) || 30);
+    // 双行按固定两句一组：组内上下句都用当前歌词样式
+    const rows2 = Number(s.letter_rows) === 2;
+    const pairBase = rows2 ? idx - (((idx % 2) + 2) % 2) : idx;
+    // 模糊模式：组内还没轮到的那一句完全透明；扫光模式正常显示底色
+    const hidePending = !!s.karaoke_reveal;
     for (let i = 0; i < children.length; i++) {
       const el = children[i];
-      el.classList.remove('current', 'other', 'near', 'far', 'farther', 'off');
+      el.classList.remove('current', 'donecur', 'pendcur', 'other', 'near', 'far', 'farther', 'off');
+      // 双行时以整组的起点为基准算距离，避免组内切换上下句时
+      // 组外行的字号变化，导致滚动目标或窗口高度发生细微位移
+      const dist = Math.abs(i - (rows2 ? pairBase : idx));
+      const inPair = rows2 && i >= pairBase && i <= pairBase + 1;
+      const isDoneCur = inPair && i < idx;
+      const isPending = inPair && i > idx;
       // 当前行字号与上下行完全独立：上下行以「上下歌词字号」为起点，
       // 每远一行递减 12px（最低 12px），调当前行不会影响它们
-      const dist = Math.abs(i - idx);
-      const size = dist === 0 ? cur : Math.max(12, other - 12 * (dist - 1));
+      const size = (dist === 0 || inPair) ? cur
+        : Math.max(12, other - 12 * (dist - 1));
       el.style.fontSize = size + 'px';
-      // 只有「已播 prev 行 ~ 预备 next 行」参与绘制，其余行隐藏但保留布局占位
+      // 只有可见行参与绘制，其余行隐藏但保留布局占位
       const visible = i >= start && i <= end;
-      if (!visible) el.classList.add('off');
+      if (!visible || (isPending && hidePending)) el.classList.add('off');
       if (i === idx) {
         el.classList.add('current');
+      } else if (isDoneCur) {
+        el.classList.add('donecur');
+        // 上一句始终呈「加载完成」：扫光为完全扫光色，模糊为全部清晰
+        if (s.karaoke) finishKtvLine(el, s.karaoke_color || '#ff4d4d');
+        else if (s.karaoke_reveal) clearRevealLine(el);
+      } else if (isPending) {
+        el.classList.add('pendcur');
+        if (s.karaoke_reveal && !s.karaoke) maskRevealLine(el);
       } else {
         el.classList.add('other');
       }
     }
     // 字号定好后再按固定圆心重排扇形位置
+    applyLetterOffsets(s);
     applyFan(idx, next, s);
+    if (s.karaoke_reveal && !s.karaoke) {
+      // 双行：提前把下一组上句也压成最高模糊，避免它成为当前句时闪现完整文字
+      if (rows2) {
+        for (let i = Math.max(0, start - 1); i <= Math.min(children.length - 1, end + 1); i++) {
+          if (i === idx) continue;
+          if (i >= pairBase && i < idx) continue;   // 已完成的上句保持清晰
+          maskRevealLine(children[i]);
+        }
+      }
+      // 切当前行时立即套用模糊等级，避免整句清晰文字闪现一帧
+      updateReveal(idx, s, livePos(s));
+    }
   }
 
   /* ==========================================================
@@ -351,9 +463,50 @@
     if (!lines.length || !children.length) return null;
     const { start, end } = visibleRange(lines.length, idx, prev, next, extraTop);
     if (start > end) return null;
+    // 竖向：可见列并排，按最终字号量出当前列要对齐到窗口哪一侧，
+    // 切行时整列横向滑动，和横向模式的滚动一样平滑。
+    if (s.vertical) {
+      const winW = Math.max(120, Number(winWidth) || 900);
+      const box = document.createElement('div');
+      box.className = 'measure-box';
+      box.style.width = winW + 'px';
+      box.style.padding = '0 40px';
+      box.style.display = 'flex';
+      box.style.flexDirection = (s.align === 'right') ? 'row-reverse' : 'row';
+      box.style.alignItems = 'flex-start';
+      box.style.gap = Math.max(0, Number(s.line_gap) || 0) + 'px';
+      for (let i = 0; i <= end; i++) {
+        const src = children[i];
+        if (!src) continue;
+        const c = src.cloneNode(true);
+        c.classList.remove('off');
+        box.appendChild(c);
+      }
+      stage.appendChild(box);
+      const firstEl = box.children[start];
+      const lastEl = box.children[end];
+      let maxH = 0;
+      for (let i = start; i <= end && i < box.children.length; i++) {
+        const el = box.children[i];
+        if (el) maxH = Math.max(maxH, el.offsetHeight);
+      }
+      let target = 0;
+      if (firstEl && lastEl) {
+        const left = Math.min(firstEl.offsetLeft, lastEl.offsetLeft);
+        const right = Math.max(firstEl.offsetLeft + firstEl.offsetWidth,
+          lastEl.offsetLeft + lastEl.offsetWidth);
+        if (s.align === 'right') target = right - (winW - 40);
+        else if (s.align === 'center') target = (left + right) / 2 - winW / 2;
+        else target = left - 40;
+      }
+      stage.removeChild(box);
+      return maxH ? { axis: 'x', target: target, span: maxH } : null;
+    }
     const box = document.createElement('div');
     box.className = 'measure-box';
-    const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
+    const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180
+      : (s.lyric_mode === 'letter' && !s.vertical && s.align !== 'center'
+        ? 2 * (Number(s.line_gap) || 0) : 0);
     box.style.width = Math.max(40, winWidth - 80 - fanPad) + 'px';
     for (let i = 0; i <= end; i++) {
       const src = children[i];
@@ -403,44 +556,63 @@
     return { target: target, span: span };
   }
 
-  function nextRows() {
-    const v = stateCache && stateCache.next_rows;
-    return (v === undefined || v === null) ? 1 : Number(v);
+  // 双行按固定两句一组显示（0-1、2-3、4-5……）：
+  // 组内上一句先加载并保持完成态，下一句未到之前完全透明；
+  // 两句都完成后才滚动到下一组。信笺单行只看当前句。
+  function visibleRows(s, idx) {
+    let prev = (s && s.prev_rows === undefined) ? 1 : Number(s && s.prev_rows);
+    let next = (s && s.next_rows === undefined) ? 1 : Number(s && s.next_rows);
+    if (Number(s && s.letter_rows) === 2) {
+      const odd = (Number(idx) % 2) === 1;
+      prev = odd ? 1 : 0;
+      next = odd ? 0 : 1;
+    } else if (s && s.lyric_mode === 'letter') { prev = 0; next = 0; }
+    return { prev: prev, next: next };
   }
 
   function scrollSpeedMs() {
     return Math.max(0, (Number(stateCache && stateCache.scroll_speed) || 0.1) * 1000);
   }
 
+  function scrollTransform(s, target) {
+    return (s && s.vertical ? 'translateX(' : 'translateY(') + (-target) + 'px)';
+  }
+
   function applyScroll(idx, prev, instant) {
     if (!list.children.length || idx < 0) return;
-    const m = measureLayout(stateCache, idx, prev, nextRows(),
+    const s = stateCache || {};
+    const rows = visibleRows(s, idx);
+    const m = measureLayout(s, idx, rows.prev, rows.next,
       window.innerWidth || 900, false);
-    const y = -(m ? m.target : 0);
-    if (!instant && scrollTargetY !== null && Math.abs(y - scrollTargetY) < 0.5) return;
-    scrollTargetY = y;
+    if (!m) return;
+    const target = m.target;
+    if (!instant && scrollTargetY !== null && Math.abs(target - scrollTargetY) < 0.5) return;
+    scrollTargetY = target;
+    const tf = scrollTransform(s, target);
     if (instant) {
       stage.classList.add('no-anim');
-      list.style.transform = 'translateY(' + y + 'px)';
+      list.style.transform = tf;
       void list.offsetHeight;
       requestAnimationFrame(() => stage.classList.remove('no-anim'));
       scrollVerifyAt = 0;
       return;
     }
-    list.style.transform = 'translateY(' + y + 'px)';
+    list.style.transform = tf;
     scrollVerifyAt = performance.now() + scrollSpeedMs() + 80;
   }
 
   // 过渡结束后用真实 DOM 校准（字体回退等极端情况下的兜底）
   function verifyScroll(idx, prev) {
-    const m = measureLayout(stateCache, idx, prev, nextRows(),
+    const s = stateCache || {};
+    const rows = visibleRows(s, idx);
+    const m = measureLayout(s, idx, rows.prev, rows.next,
       window.innerWidth || 900, false);
     if (!m) return;
-    const y = -m.target;
-    if (scrollTargetY !== null && Math.abs(y - scrollTargetY) <= 1) return;
-    scrollTargetY = y;
+    const target = m.target;
+    if (scrollTargetY !== null && Math.abs(target - scrollTargetY) <= 1) return;
+    scrollTargetY = target;
     list.style.transition = 'transform .12s ease';
-    list.style.transform = 'translateY(' + y + 'px)';
+    list.style.transform = scrollTransform(s, target);
     setTimeout(() => { list.style.transition = ''; }, 160);
   }
 
@@ -458,11 +630,41 @@
   const PAD_BOTTOM = 10;
   const SIZE_SLACK = 2;       // 像素余量，避免亚像素舍入裁边
 
-  function computeWidth(s) {
+  function computeWidth(s, idx, prev, next) {
     const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
     const em = Number(s.cur_size) || 64;
     const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
-    return Math.max(120, Math.min(2300, Math.ceil((maxChars + 1.5) * em + 100 + fanPad)));
+    const letterPad = (!s.vertical && s.align !== 'center'
+      && Number(s.letter_rows) === 2)
+      ? 2 * Math.max(0, Math.min(600, Number(s.letter_offset) || 0)) : 0;
+    if (s.vertical) {
+      // 竖向各句并排成列：宽度按可见列的实际宽度累加
+      const lines = (s && s.lines) || [];
+      const start = Math.max(0, (idx || 0) - (prev || 0));
+      const end = Math.min(lines.length - 1, (idx || 0) + (next || 0));
+      const children = list.children;
+      let total = 0, n = 0;
+      for (let i = start; i <= end; i++) {
+        const el = children[i];
+        if (!el || !el.offsetWidth) continue;
+        total += el.offsetWidth;
+        n++;
+      }
+      if (n) {
+        const gap = Math.max(0, Number(s.line_gap) || 0);
+        return Math.max(120, Math.min(2300,
+          Math.ceil(total + gap * (n - 1) + 80 + letterPad)));
+      }
+      // 列表未就绪时按最长一句估算列数
+      let maxLen = 0;
+      for (let i = start; i <= end; i++) {
+        maxLen = Math.max(maxLen, (lines[i].text || '').length);
+      }
+      const cols = Math.max(1, Math.ceil(maxLen / maxChars));
+      return Math.max(120, Math.min(2300, Math.ceil(cols * em * 1.35 + 100 + letterPad)));
+    }
+    return Math.max(120, Math.min(2300,
+      Math.ceil((maxChars + 1.5) * em + 100 + fanPad + letterPad)));
   }
 
   function visibleRange(total, idx, prev, next, extraTop) {
@@ -479,6 +681,13 @@
     const { start, end } = visibleRange(children.length, idx, prev, next);
     if (start > end) return 0;
     const s = stateCache || {};
+    if (s.vertical) {
+      let maxH = 0;
+      for (let i = start; i <= end; i++) {
+        if (children[i]) maxH = Math.max(maxH, children[i].getBoundingClientRect().height);
+      }
+      return maxH;
+    }
     if (s.lyric_mode === 'fan' && s.align !== 'center') {
       let minTop = Infinity, maxBottom = -Infinity;
       for (let i = start; i <= end; i++) {
@@ -506,7 +715,7 @@
   function fitSize(s, idx, prev, next) {
     if (!s.lines || !s.lines.length) return;
     const now = performance.now();
-    const targetW = computeWidth(s);
+    const targetW = computeWidth(s, idx, prev, next);
 
     // 宽度优先：先只应用宽度，等它真正生效后，再按「实际可用宽度」量高度。
     // 若直接按目标宽度估算高度，一旦实际窗口更窄，真实折行会更多，
@@ -562,8 +771,10 @@
   let fitTimer = null, fitSig = '', verifyTimer = null, verifyTimer2 = null;
   function scheduleFit(s, idx, prev, next) {
     const sig = [idx, prev, next, s.cur_size, s.other_size, s.line_gap, s.tri_size,
-                 s.font_family, s.max_chars, s.skin, s.karaoke ? 1 : 0,
-                 s.lyric_mode || 'parallel', s.align || 'left'].join('|');
+                 s.font_family, s.max_chars, s.karaoke ? 1 : 0,
+                 s.karaoke_reveal ? 1 : 0, s.vertical ? 1 : 0,
+                 s.lyric_mode || 'parallel', s.align || 'left',
+                 s.letter_offset].join('|');
     if (sig === fitSig) return;
     fitSig = sig;
     if (fitTimer) clearTimeout(fitTimer);
@@ -615,10 +826,24 @@
     if (!lineEl) return;
     lineEl.querySelectorAll('.text .w').forEach(w => {
       w.style.color = '';
+      w.style.opacity = '';
       w.style.backgroundImage = 'none';
       w.style.webkitBackgroundClip = '';
       w.style.backgroundClip = '';
       w._ktvState = -1;
+    });
+  }
+
+  // 双行：上一句唱完后保持「完全扫光」状态，切行淡出时不会退回未扫光色
+  function finishKtvLine(lineEl, color) {
+    if (!lineEl) return;
+    lineEl.querySelectorAll('.text .w').forEach(w => {
+      w.style.backgroundImage = 'none';
+      w.style.webkitBackgroundClip = '';
+      w.style.backgroundClip = '';
+      w.style.opacity = '';
+      w.style.color = color;
+      w._ktvState = 1;
     });
   }
 
@@ -631,7 +856,10 @@
     if (!textEl) return;
     const styleSig = (s.karaoke_color || '#ff4d4d') + '|' + (s.cur_color || '#ffffff');
     if (ktvIdx !== idx) {
-      if (ktvIdx >= 0) clearKtvLine(children[ktvIdx]);
+      if (ktvIdx >= 0) {
+        if (Number(s.letter_rows) === 2) finishKtvLine(children[ktvIdx], s.karaoke_color || '#ff4d4d');
+        else clearKtvLine(children[ktvIdx]);
+      }
       ktvIdx = idx;
       ktvSpans = [];
       ktvStyleSig = '';
@@ -652,6 +880,7 @@
         span.style.backgroundImage = 'none';
         span.style.webkitBackgroundClip = '';
         span.style.backgroundClip = '';
+        span.style.opacity = '';
         span.style.color = ktvColor;
         span._ktvState = 1;
       } else if (pos <= st) {
@@ -660,10 +889,12 @@
         span.style.webkitBackgroundClip = '';
         span.style.backgroundClip = '';
         span.style.color = '';
+        span.style.opacity = '';
         span._ktvState = 0;
       } else {
         if (span._ktvState !== 2) {
           span.style.color = 'transparent';
+          span.style.opacity = '';
           span.style.webkitBackgroundClip = 'text';
           span.style.backgroundClip = 'text';
           span._ktvState = 2;
@@ -672,7 +903,7 @@
         const p = dur > 0 ? Math.min(1, Math.max(0, (pos - st) / dur)) : 1;
         const pct = (p * 100).toFixed(2) + '%';
         span.style.backgroundImage =
-          'linear-gradient(90deg, ' + ktvColor + ' 0%, ' + ktvColor + ' ' + pct +
+          'linear-gradient(' + (s.vertical ? '180deg' : '90deg') + ', ' + ktvColor + ' 0%, ' + ktvColor + ' ' + pct +
           ', ' + ktvBase + ' ' + pct + ', ' + ktvBase + ' 100%)';
       }
     });
@@ -696,13 +927,111 @@
     if (!active) {
       if (ktvFrame) cancelAnimationFrame(ktvFrame);
       ktvFrame = 0;
-      if (ktvIdx >= 0) clearKtvLine(list.children[ktvIdx]);
+      if (ktvIdx >= 0) Array.from(list.children).forEach(clearKtvLine);
       ktvIdx = -1;
       ktvSpans = [];
       ktvLastPos = -1;
       return;
     }
     if (!ktvFrame) ktvFrame = requestAnimationFrame(tickKaraoke);
+  }
+
+  let revealIdx = -1;
+  let revealSpans = [];
+  let revealFrame = 0;
+  let revealMasked = false;
+
+  function clearRevealLine(lineEl) {
+    if (!lineEl) return;
+    lineEl.querySelectorAll('.text .w').forEach(w => {
+      w.style.opacity = '';
+      w.style.filter = '';
+      w.style.transform = '';
+      w._rvState = -1;
+    });
+  }
+
+  // 未轮到的那一句先整体压成最高模糊/全透明，避免轮到时闪现完整文字
+  function maskRevealLine(lineEl) {
+    if (!lineEl) return;
+    revealMasked = true;
+    const em = Number((stateCache && stateCache.cur_size)) || 64;
+    lineEl.querySelectorAll('.text .w').forEach(w => {
+      w.style.opacity = '0';
+      w.style.filter = 'blur(' + Math.round(0.26 * em) + 'px)';
+      w.style.transform = 'scale(1.22)';
+      w._rvState = 4;
+    });
+  }
+
+  // 模糊加载：未唱到的字先放大、模糊、半透明，到该字时间点再恢复清晰；数据与扫光相同
+  function updateReveal(idx, s, pos) {
+    const children = list.children;
+    if (idx < 0 || idx >= children.length) return;
+    const textEl = children[idx].querySelector('.text');
+    if (!textEl) return;
+    if (revealIdx !== idx) {
+      if (revealIdx >= 0) clearRevealLine(children[revealIdx]);
+      revealIdx = idx;
+      revealSpans = Array.from(textEl.querySelectorAll('.w'));
+      revealSpans.forEach(sp => { sp._rvState = -1; });
+    }
+    const em = Number(s.cur_size) || 64;
+    // 已唱字数，用来计算每个字距离当前演唱位置有几个字
+    let sung = 0;
+    revealSpans.forEach(sp => {
+      const st = Number(sp.dataset.start);
+      if (Number.isFinite(st) && pos >= st) sung += Math.max(1, (sp.textContent || '').length);
+    });
+    let acc = 0;
+    revealSpans.forEach(sp => {
+      const len = Math.max(1, (sp.textContent || '').length);
+      const startChar = acc;
+      acc += len;
+      const off = startChar - sung;         // 0 = 即将唱的第一个字
+      const lv = off < 0 ? 0 : Math.min(4, off + 1);
+      if (sp._rvState === lv) return;
+      sp._rvState = lv;
+      if (lv === 0) {
+        sp.style.opacity = '';
+        sp.style.filter = '';
+        sp.style.transform = '';
+      } else {
+        // 1~3 级逐级更模糊、更透明、更大；第 4 级完全不可见
+        const cfg = lv === 1 ? [0.62, 0.09, 1.06]
+          : lv === 2 ? [0.38, 0.15, 1.12]
+          : lv === 3 ? [0.18, 0.22, 1.18]
+          : [0, 0.26, 1.22];
+        sp.style.opacity = String(cfg[0]);
+        sp.style.filter = 'blur(' + Math.round(cfg[1] * em) + 'px)';
+        sp.style.transform = 'scale(' + cfg[2] + ')';
+      }
+    });
+  }
+
+  function tickReveal() {
+    revealFrame = 0;
+    const s = stateCache;
+    if (!s || !s.karaoke_reveal || s.karaoke || !built || !s.lines || !s.lines.length) return;
+    updateReveal(lastIdx, s, livePos(s));
+    revealFrame = requestAnimationFrame(tickReveal);
+  }
+
+  function syncRevealLoop(s) {
+    const active = !!(s && s.karaoke_reveal && !s.karaoke && s.lines && s.lines.length);
+    if (!active) {
+      if (revealFrame) cancelAnimationFrame(revealFrame);
+      revealFrame = 0;
+      if (revealIdx >= 0) clearRevealLine(list.children[revealIdx]);
+      if (revealMasked) {
+        Array.from(list.children).forEach(clearRevealLine);
+        revealMasked = false;
+      }
+      revealIdx = -1;
+      revealSpans = [];
+      return;
+    }
+    if (!revealFrame) revealFrame = requestAnimationFrame(tickReveal);
   }
 
   function livePos(s) {
@@ -737,13 +1066,16 @@
   function layoutSig(s) {
     return [s.cur_size, s.other_size, s.line_gap, s.max_chars,
             s.font_family, s.tri_size, s.triangle ? 1 : 0,
-            s.lyric_mode || 'parallel', s.align || 'left'].join('|');
+            s.vertical ? 1 : 0,
+            s.lyric_mode || 'parallel', s.align || 'left',
+            s.letter_offset].join('|');
   }
 
   function render(s) {
     stateCache = s;
     applyVars(s);
     syncKaraokeLoop(s);
+    syncRevealLoop(s);
     const sig = linesSig(s.lines || []);
     if (sig !== lastSig) {
       lastSig = sig; built = false; lastIdx = -999; lastPrev = -1; lastNext = -1;
@@ -754,9 +1086,18 @@
       list.style.transform = 'translateY(0)';
       requestAnimationFrame(() => stage.classList.remove('no-anim'));
     }
+    // 信笺分段、竖向排版和折行字数决定 DOM 结构，切换后需要重建行元素
+    const modeKey = [s.lyric_mode || 'parallel', s.vertical ? 1 : 0,
+                     s.max_chars, s.letter_rows].join('|');
+    if (modeKey !== lastModeKey) {
+      lastModeKey = modeKey;
+      built = false;
+      scrollTargetY = null;
+    }
     if (!s.lines || s.lines.length === 0) {
       let msg = '';
-      if (!s.connected) msg = '未检测到酷狗音乐，请打开酷狗并播放歌曲';
+      if (!s.connected) msg = '未检测到' + (PLAYER_NAMES[s.player] || '播放器') +
+        '，请打开播放器并播放歌曲';
       else if (s.lyric_status === 'searching') msg = '正在搜索歌词...';
       else if (s.lyric_status === 'none') msg = (s.lyric_error || '暂无歌词') +
         '<br><span style="font-size:0.45em;opacity:0.7">可在控制台手动导入 LRC</span>';
@@ -768,8 +1109,9 @@
     if (!built) build(s.lines);
     const pos = livePos(s);
     const idx = findIdx(s.lines, pos);
-    const prev = (s.prev_rows === undefined ? 1 : s.prev_rows);
-    const next = (s.next_rows === undefined ? 1 : s.next_rows);
+    const rows = visibleRows(s, idx);
+    const prev = rows.prev;
+    const next = rows.next;
     const rowSig = idx + '|' + prev + '|' + next;
     const lsig = layoutSig(s);
     if (rowSig !== lastRowSig || lsig !== lastLayoutSig) {

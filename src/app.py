@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-简流 个性化歌词（酷狗版）主程序
+简流歌词工具（标准版）主程序
 - 默认模式（无参数）：启动控制台窗口，歌词浮窗由控制台按「开启歌词窗口」按钮触发
 - --overlay <parent_pid>：独立歌词浮窗进程（由控制台 subprocess 拉起），
   这样两个窗口的进程名不同，抖音直播伴侣才能分别捕获
 
-两个窗口读同一份 state.json（酷狗状态）和 config.json（UI 配置），松耦合。
+两个窗口读同一份 state.json（播放器状态）和 config.json（UI 配置），松耦合。
 """
 import os
 import re
@@ -24,8 +24,9 @@ from app_paths import (
     IS_FROZEN, BUNDLE_DIR, PUBLIC_DIR, DATA_DIR,
     CONFIG_PATH, STATE_PATH, CMD_PATH, WORKER_LOG,
 )
+from players import PLAYERS
 
-VERSION = "0.9.3"
+VERSION = "0.9.4"
 
 # 窗口/任务栏图标：放在 public 下，源码运行与打包后都能直接读到
 ICON_PATH = os.path.join(PUBLIC_DIR, "app.ico")
@@ -39,16 +40,19 @@ def _set_app_user_model_id(suffix):
     except Exception:
         pass
 
-SKINS = [
-    {"id": "default", "name": "简约白", "cur_color": "#ffffff", "other_color": "#9a9a9a"},
-    {"id": "gold",    "name": "金色",   "cur_color": "#ffd84d", "other_color": "#8a7a3a"},
-    {"id": "cyan",    "name": "青色",   "cur_color": "#5fe0ff", "other_color": "#3a7a8a"},
-    {"id": "pink",    "name": "粉色",   "cur_color": "#ff8fc7", "other_color": "#8a5a6a"},
-    {"id": "green",   "name": "绿色",   "cur_color": "#7dff9b", "other_color": "#3a8a4a"},
-]
+# 控制台「歌词布局」下拉菜单：一个选项同时决定模式、对齐和行数
+LAYOUT_MODES = {
+    "parallel-left-1": ("parallel", "left", 1),
+    "parallel-center-1": ("parallel", "center", 1),
+    "parallel-right-1": ("parallel", "right", 1),
+    "parallel-left-2": ("parallel", "left", 2),
+    "fan-left-1": ("fan", "left", 1),
+    "fan-right-1": ("fan", "right", 1),
+    "letter-left-2": ("letter", "left", 2),
+}
 
 DEFAULTS = {
-    "skin": "default",
+    "player": "kugou",
     "font_family": "SimHei", "cur_color": "#ffffff", "cur_size": 64,
     "other_color": "#9a9a9a", "other_size": 30,
     "align": "left", "triangle": True, "tri_size": 26, "line_gap": 14,
@@ -57,6 +61,8 @@ DEFAULTS = {
     "bg_color": "#00ff00", "bg_mode": "green", "max_chars": 10,
     "click_through": False,
     "karaoke": False, "karaoke_color": "#ff4d4d",
+    "karaoke_reveal": False, "vertical": False, "scroll_anim": True,
+    "letter_rows": 2, "letter_offset": 200,
 }
 
 
@@ -115,7 +121,6 @@ class Api:
         self._last_state = {}
         self._worker = None
         self._worker_lock = threading.Lock()
-        self._last_worker_check = 0.0
         self._spawn_worker()
         threading.Thread(target=self._watchdog, daemon=True).start()
         atexit.register(self._kill_worker)
@@ -133,11 +138,14 @@ class Api:
             with open(path, "r", encoding="utf-8") as f:
                 saved = json.load(f)
             self.cfg.update({k: saved[k] for k in DEFAULTS if k in saved})
-            # 旧版把「KTV逐字」当作一种皮肤；现在拆成独立开关，配色回到默认预设
+            # 旧版把「KTV逐字」当作一种皮肤；现在拆成独立开关
             if saved.get("skin") == "karaoke":
-                self.cfg["skin"] = "default"
                 if "karaoke" not in saved:
                     self.cfg["karaoke"] = True
+                self._migrated = True
+            # 无效的播放器 id（如已移除的网易云）回退默认播放器（酷狗）并回写配置
+            if self.cfg.get("player") not in {p["id"] for p in PLAYERS}:
+                self.cfg["player"] = "kugou"
                 self._migrated = True
             if "font_family" not in saved:
                 legacy_font = saved.get("cur_font_family") or saved.get("other_font_family")
@@ -185,12 +193,17 @@ class Api:
         return "ok"
 
     def get_state(self):
-        self._check_worker()
         snap = self._read_state()
         with self.lock:
             cfg = dict(self.cfg)
         out = dict(cfg)
         out.update(snap)
+        # 播放器以配置为准：切换 worker 前的旧快照可能还带着上一个播放器
+        out["player"] = cfg.get("player", "kugou")
+        # 信笺或双行时上下句固定为 0
+        if out.get("lyric_mode") == "letter" or int(out.get("letter_rows", 2)) == 2:
+            out["prev_rows"] = 0
+            out["next_rows"] = 0
         out["overlay_open"] = (self._overlay_proc is not None and self._overlay_proc.poll() is None)
         out["version"] = VERSION
         return json.dumps(out, ensure_ascii=False)
@@ -204,44 +217,30 @@ class Api:
         except Exception:
             return dict(self._last_state)
 
-    def _check_worker(self):
-        now = time.time()
-        if now - self._last_worker_check < 1.0:
-            return
-        self._last_worker_check = now
-        need = False
-        with self._worker_lock:
-            w = self._worker
-        if w is None or w.poll() is not None:
-            need = True
-        else:
-            try:
-                if now - os.path.getmtime(self.state_path) > self.STALE_TIMEOUT:
-                    need = True
-            except OSError:
-                pass
-        if need:
-            print("[check] respawn worker", flush=True)
-            self._spawn_worker()
-
-    def get_skins(self):
-        return json.dumps(SKINS, ensure_ascii=False)
-
     def get_fonts(self):
         try:
             return json.dumps(list_installed_fonts(), ensure_ascii=False)
         except Exception:
             return "[]"
 
-    def set_skin(self, name):
-        sk = next((s for s in SKINS if s["id"] == name), None)
-        if not sk:
+    def set_player(self, pid):
+        """切换播放器：写配置并重启采集进程，清空旧状态避免串台。"""
+        if pid not in {p["id"] for p in PLAYERS}:
             return "ok"
         with self.lock:
-            self.cfg["skin"] = name
-            self.cfg["cur_color"] = sk["cur_color"]
-            self.cfg["other_color"] = sk["other_color"]
+            if self.cfg.get("player") == pid:
+                return "ok"
+            self.cfg["player"] = pid
         self._save_config()
+        # 先停掉旧播放器的采集进程，再清状态，避免它在清空后又写回旧歌名
+        self._kill_worker()
+        self._last_state = {}
+        try:
+            with open(self.state_path, "w", encoding="utf-8") as f:
+                json.dump({}, f)
+        except Exception:
+            pass
+        self._spawn_worker()
         return "ok"
 
     def set_font(self, v): return self._set("font_family", v)
@@ -253,13 +252,24 @@ class Api:
         if a in ("left", "center", "right"): return self._set("align", a)
         return "ok"
     def set_lyric_mode(self, m):
-        if m in ("parallel", "fan"): return self._set("lyric_mode", m)
+        if m in ("parallel", "fan", "letter"):
+            self._set("lyric_mode", m)
+            # 信笺模式只显示当前句：已播/预备行固定为 0
+            if m == "letter":
+                self._set("prev_rows", 0)
+                self._set("next_rows", 0)
         return "ok"
     def set_triangle(self, on): return self._set("triangle", bool(on))
     def set_tri_size(self, v): return self._set("tri_size", max(8, min(60, int(v))))
     def set_line_gap(self, v): return self._set("line_gap", max(0, min(100, int(v))))
-    def set_prev_rows(self, v): return self._set("prev_rows", max(0, min(5, int(v))))
-    def set_next_rows(self, v): return self._set("next_rows", max(0, min(5, int(v))))
+    def set_prev_rows(self, v):
+        if self.cfg.get("lyric_mode") == "letter" or int(self.cfg.get("letter_rows", 2)) == 2:
+            return "ok"
+        return self._set("prev_rows", max(0, min(5, int(v))))
+    def set_next_rows(self, v):
+        if self.cfg.get("lyric_mode") == "letter" or int(self.cfg.get("letter_rows", 2)) == 2:
+            return "ok"
+        return self._set("next_rows", max(0, min(5, int(v))))
     def set_scroll_speed(self, v): return self._set("scroll_speed", max(0.1, min(1.5, float(v))))
     def set_sync_offset(self, v): return self._set("offset_ms", max(-3000, min(3000, int(v))))
     def set_bg_color(self, v):
@@ -275,13 +285,40 @@ class Api:
     def set_click_through(self, on):
         return self._set("click_through", bool(on))
     def set_karaoke(self, on):
-        return self._set("karaoke", bool(on))
+        self._set("karaoke", bool(on))
+        if on: self._set("karaoke_reveal", False)   # 扫光与跳动互斥
+        return "ok"
+    def set_karaoke_reveal(self, on):
+        self._set("karaoke_reveal", bool(on))
+        if on: self._set("karaoke", False)
+        return "ok"
+    def set_vertical(self, on): return self._set("vertical", bool(on))
+    def set_scroll_anim(self, on): return self._set("scroll_anim", bool(on))
+    def set_letter_rows(self, v):
+        rows = 2 if int(v) == 2 else 1
+        # 双行时上下句必须为 0（各模式通用）
+        if rows == 2:
+            self._set("prev_rows", 0)
+            self._set("next_rows", 0)
+        return self._set("letter_rows", rows)
+    def set_letter_offset(self, v): return self._set("letter_offset", max(0, min(600, int(v))))
+    def set_layout_mode(self, v):
+        m = LAYOUT_MODES.get(str(v))
+        if not m:
+            return "ok"
+        mode, align, rows = m
+        self._set("lyric_mode", mode)
+        self._set("align", align)
+        self._set("letter_rows", rows)
+        # 双行 / 信笺固定只看当前句对，已播/预备行置 0
+        if rows == 2 or mode == "letter":
+            self._set("prev_rows", 0)
+            self._set("next_rows", 0)
+        return "ok"
     def set_karaoke_color(self, v):
         v = str(v or "")
         if re.match(r'^#[0-9a-fA-F]{6}$', v):
             return self._set("karaoke_color", v)
-        return "ok"
-    def set_overlay_size(self, w, h):
         return "ok"
 
     def minimize_console(self):
@@ -381,6 +418,7 @@ class Api:
     def _spawn_worker(self):
         with self._worker_lock:
             self._kill_worker()
+            errf = None
             try:
                 errf = open(WORKER_LOG, "ab")
                 if IS_FROZEN:
@@ -396,12 +434,20 @@ class Api:
             except Exception as e:
                 print(f"[watchdog] SPAWN FAILED: {e!r}", flush=True)
                 self._worker = None
+            finally:
+                # 子进程已复制句柄，父进程这份可以关掉，避免反复重启时句柄泄漏
+                if errf is not None:
+                    try:
+                        errf.close()
+                    except Exception:
+                        pass
 
     def _kill_worker(self):
         if self._worker is not None:
             try:
                 if self._worker.poll() is None:
                     self._worker.kill()
+                    self._worker.wait(timeout=2)
             except Exception:
                 pass
             self._worker = None
@@ -434,7 +480,7 @@ def main():
 
     console = webview.create_window(
         "简流个性化歌词控制台", console_url,
-        width=1400, height=1000,
+        width=1120, height=900,
         frameless=True, easy_drag=False, resizable=False,
         js_api=api,
     )
@@ -464,6 +510,9 @@ class OverlayApi:
         except Exception:
             pass  # 读取失败时沿用上次配置，不能回退默认值造成闪烁
         out.update(self._cfg)
+        if out.get("lyric_mode") == "letter" or int(out.get("letter_rows", 2)) == 2:
+            out["prev_rows"] = 0
+            out["next_rows"] = 0
         try:
             with open(STATE_PATH, "r", encoding="utf-8") as f:
                 self._state = json.load(f)
@@ -512,10 +561,35 @@ class OverlayApi:
             self._last_h = h
             if self._window is None:
                 return "ok"
-            self._window.resize(self._last_w, h)
+            self._apply_overlay_size(h)
         except Exception:
             pass
         return "ok"
+
+    def _apply_overlay_size(self, h):
+        """改高度时保持窗口垂直中心不动。
+
+        只用 resize 会以左上角为锚点，歌词行数变多时窗口只向下长，
+        当前行在屏幕上不断往下漂；这里把高度差的一半补到上方，
+        让窗口向上下同时扩展，当前行始终停在原位置附近。
+        """
+        win = self._window
+        form = win.native
+        if form is None:
+            return
+        import clr  # noqa: F401  (确保 .NET 运行时已加载)
+        import System.Windows.Forms as WinForms
+
+        scale = form._scale or 1
+        width = int(round(self._last_w * scale))
+        height = int(round(h * scale))
+        left = form.Left
+        top = form.Top - (height - form.Height) // 2
+        area = WinForms.Screen.FromHandle(form.Handle).WorkingArea
+        top = max(area.Top, min(top, area.Bottom - height))
+        # SWP_NOZORDER 保持层级、SWP_NOACTIVATE 不抢焦点：更新尺寸时不打扰其他窗口
+        ctypes.windll.user32.SetWindowPos(
+            form.Handle.ToInt32(), None, left, top, width, height, 0x0014)
 
 
 # ========= 无边框浮窗：透明 + 鼠标模式 =========
@@ -638,7 +712,8 @@ def run_overlay(parent_pid=None):
         "简流个性化歌词窗口", url,
         width=900, height=300, x=80, y=380,
         frameless=True, transparent=True, easy_drag=True,
-        resizable=False, on_top=True, js_api=api,
+        # 不置顶：允许被其他窗口遮挡，避免挡住主播的其他软件操作
+        resizable=False, on_top=False, js_api=api,
     )
     api._window = win
 

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 状态采集子进程（被 app.py 以子进程方式拉起）。
-职责：轮询酷狗（GSMTC 歌名 + UIA 实时进度 + lrclib 歌词），把快照原子写入 state.json。
-为什么独立进程：UIA 的 COM 调用（枚举酷狗子控件）会偶发永久阻塞并持有 GIL，
+职责：轮询播放器（GSMTC 歌名 + UIA / timeline 实时进度 + lrclib 歌词），把快照原子写入 state.json。
+为什么独立进程：UIA 的 COM 调用（枚举播放器子控件）会偶发永久阻塞并持有 GIL，
 同进程内无法中断，会冻住整个 UI。放到子进程后，主进程用看门狗杀进程重启即可，
 主 UI 永不冻结。
 
@@ -14,7 +14,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from kugou_state import KugouState
+from player_state import PlayerState
+from players import read_player_id
 from app_paths import STATE_PATH, CMD_PATH, DATA_DIR
 
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -57,7 +58,7 @@ def _parent_alive():
 
 
 def main():
-    ks = KugouState()
+    ks = PlayerState(read_player_id())
     ks.start()
     while True:
         if not _parent_alive():
