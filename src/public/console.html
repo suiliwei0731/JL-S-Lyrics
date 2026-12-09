@@ -207,7 +207,7 @@
     position: relative;
     flex: 1;
     min-height: 0;
-    margin: 16px 18px 18px;
+    margin: 10px 12px 12px;
     display: grid;
     grid-template-columns: 1fr 1fr;
     background: var(--deck);
@@ -226,12 +226,12 @@
   }
   .deck::before { top: 0; left: 0; border-top: 1px solid var(--cyan); border-left: 1px solid var(--cyan); }
   .deck::after { right: 0; bottom: 0; border-right: 1px solid var(--live); border-bottom: 1px solid var(--live); opacity: .70; }
-  .column { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); overflow: hidden; }
+  .column { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); overflow: hidden; justify-content: space-between; }
   .column:last-child { border-right: 0; }
-  .block { display: flex; flex-direction: column; min-height: 0; flex-shrink: 0; border-bottom: 1px solid var(--line); }
+  .block { display: flex; flex-direction: column; min-height: 0; flex: 0 0 auto; border-bottom: 1px solid var(--line); }
   .block:last-child { border-bottom: 0; }
   .block-head {
-    height: 42px;
+    height: 36px;
     flex: none;
     display: flex;
     align-items: center;
@@ -243,21 +243,32 @@
   .block-head h2 { font-size: 12.5px; font-weight: 600; letter-spacing: .01em; }
   .block-head .head-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
   .block-head .sub { margin-left: auto; color: var(--text-3); font-size: 10.5px; }
-  .block-body { flex: 1; min-height: 0; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .block-body { flex: 1; min-height: 0; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: var(--row-gap, 8px); }
+  .subgroup { display: flex; flex-direction: column; gap: 6px; }
+  .subgroup .group-label { margin-top: 0; }
 
   /* 设置行：固定标签列 */
   .setting {
     display: grid;
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 60px minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
-    min-height: 38px;
+    gap: 10px;
+    min-height: 36px;
   }
   .setting > label { color: var(--text-2); font-size: 12px; white-space: nowrap; }
   .control { min-width: 0; display: flex; align-items: center; gap: 9px; }
   .control > input[type=range] { flex: 1; min-width: 0; }
   .group-label { margin-top: 4px; color: var(--text); font-size: 12px; font-weight: 600; }
   .group-label:first-of-type { margin-top: 0; }
+
+  /* 两列并排的设置块（滚动与换行） */
+  .block-body.cols-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 18px;
+    align-content: start;
+  }
+  .cols-2 .setting { grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
 
   select {
     width: 100%;
@@ -302,17 +313,6 @@
   input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; }
   input[type=color]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 
-  code.hex {
-    min-width: 68px;
-    padding: 3px 7px;
-    border: 1px solid #1d2a3a;
-    border-radius: 2px;
-    background: #05070b;
-    color: var(--text-2);
-    font-family: var(--mono);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-  }
   .muted { color: var(--text-3); font-size: 11px; white-space: nowrap; }
   .value {
     min-width: 34px;
@@ -403,24 +403,11 @@
   .ui-switch:active::after { width: 16px; }
   .ui-switch[aria-checked="true"]:active::after { left: 18px; }
 
-  .switch-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    padding-top: 6px;
-    border-top: 1px solid var(--line-soft);
-  }
-  .switch-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .switch-title { color: var(--text); font-size: 12px; }
-  .switch-desc { color: var(--text-3); font-size: 11px; }
-  .switch-row .ui-switch { margin-left: auto; }
-
-  .ktv-row { gap: 9px; }
-  .ktv-row .switch-copy { flex: 1; }
-  .ktv-row .ui-switch { margin-left: 0; }
-  .ktv-row input[type=color] { width: 32px; height: 24px; }
-  .ktv-row code.hex { min-width: 62px; font-size: 10.5px; }
+  /* 逐字模式：扫光颜色/开关 + 模糊开关压在一行 */
+  .ktv-control { gap: 8px; }
+  .ktv-tag { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+  .ktv-control input[type=color] { width: 32px; height: 24px; }
+  .ktv-control .ui-switch { margin-left: 0; }
 
   .hint { color: var(--text-3); font-size: 11px; line-height: 1.55; }
 
@@ -437,7 +424,6 @@
   input[type=range]:disabled { cursor: not-allowed; }
 
   /* ── 播放与同步 ─────────────────────────────────────── */
-  .block-playback { flex: none; }
   .playback-headline { display: flex; align-items: center; gap: 10px; }
   .playback-headline .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
   .playback-headline .artist { font-size: 11px; }
@@ -465,19 +451,13 @@
   .action-row { display: flex; gap: 8px; padding-top: 2px; }
   .action-row .btn { flex: 1; }
 
-
-  .block-style { flex: 1 0 auto; }
-  .block-scroll { flex: none; }
-
   /* ── 右列 ───────────────────────────────────────────── */
-  .block-layout { flex: 1 0 auto; min-height: 0; }
-  .block-bg { flex: none; }
 
   /* 小屏 / 系统缩放较大时压缩纵向间距，保证三列完整显示且不出现滚动条 */
   @media (max-height: 860px), (max-width: 1200px) {
     .deck { grid-template-columns: 1fr 1fr; }
     .block-head { height: 36px; }
-    .block-body { padding: 10px 14px 12px; gap: 5px; }
+    .block-body { padding: 10px 14px 12px; gap: var(--row-gap, 5px); }
     .setting { min-height: 32px; }
     .group-label { margin-top: 2px; }
     .hint { font-size: 10.5px; line-height: 1.4; }
@@ -486,7 +466,7 @@
   @media (max-height: 760px) {
     .hint { display: none; }
     .block-head { height: 34px; }
-    .block-body { padding: 8px 12px 10px; gap: 4px; }
+    .block-body { padding: 8px 12px 10px; gap: var(--row-gap, 4px); }
     .setting { min-height: 30px; }
   }
 
@@ -503,7 +483,7 @@
         <img src="JL-S-icon.png" alt="">
       </div>
       <div>
-        <div class="brand-title"><span class="brand-name">简流</span> 个性化歌词<span class="edition">标准版</span><span class="model" id="verText">v0.9.4 公测</span></div>
+        <div class="brand-title"><span class="brand-name">简流</span> 个性化歌词<span class="edition">标准版</span><span class="model" id="verText">v0.9.5 公测</span></div>
         <div class="brand-sub">公测版 · 抖音直播伴侣 · 实时歌词浮窗</div>
       </div>
     </div>
@@ -579,7 +559,6 @@
           </div>
           <div class="action-row">
             <button class="btn btn-ghost" id="reloadBtn" type="button">重新搜索歌词</button>
-            <button class="btn btn-ghost" id="importBtn" type="button">导入 LRC</button>
           </div>
         </div>
       </div>
@@ -600,35 +579,27 @@
             </div>
           </div>
 
-          <div class="group-label">当前歌词</div>
-          <div class="setting">
-            <label for="curColor">颜色</label>
-            <div class="control">
-              <input type="color" id="curColor" value="#ffffff" aria-label="当前歌词颜色">
-              <code class="hex" id="curHex">#FFFFFF</code>
-            </div>
-          </div>
-          <div class="setting">
-            <label for="curSize">字号</label>
-            <div class="control">
-              <input type="range" id="curSize" min="24" max="140" value="64" aria-label="当前歌词字号">
-              <span class="value" id="curSizeVal">64</span><span class="unit">px</span>
+          <div class="subgroup">
+            <div class="group-label">当前歌词</div>
+            <div class="setting">
+              <label for="curColor">颜色</label>
+              <div class="control">
+                <input type="color" id="curColor" value="#ffffff" aria-label="当前歌词颜色">
+                <input type="range" id="curSize" min="24" max="140" value="64" aria-label="当前歌词字号">
+                <span class="value" id="curSizeVal">64</span><span class="unit">px</span>
+              </div>
             </div>
           </div>
 
-          <div class="group-label">上下歌词</div>
-          <div class="setting">
-            <label for="otherColor">颜色</label>
-            <div class="control">
-              <input type="color" id="otherColor" value="#9a9a9a" aria-label="上下歌词颜色">
-              <code class="hex" id="otherHex">#9A9A9A</code>
-            </div>
-          </div>
-          <div class="setting">
-            <label for="otherSize">上下歌词字号</label>
-            <div class="control">
-              <input type="range" id="otherSize" min="12" max="80" value="30" aria-label="上下歌词字号">
-              <span class="value" id="otherSizeVal">30</span><span class="unit">px</span>
+          <div class="subgroup">
+            <div class="group-label">上下歌词</div>
+            <div class="setting">
+              <label for="otherColor">颜色</label>
+              <div class="control">
+                <input type="color" id="otherColor" value="#9a9a9a" aria-label="上下歌词颜色">
+                <input type="range" id="otherSize" min="12" max="80" value="30" aria-label="上下歌词字号">
+                <span class="value" id="otherSizeVal">30</span><span class="unit">px</span>
+              </div>
             </div>
           </div>
 
@@ -642,22 +613,15 @@
             </div>
           </div>
 
-          <div class="switch-row ktv-row">
-            <div class="switch-copy">
-              <span class="switch-title">KTV 逐字扫光</span>
-              <span class="switch-desc">按逐字时间填充，颜色可调</span>
+          <div class="setting">
+            <label>逐字模式</label>
+            <div class="control ktv-control">
+              <span class="ktv-tag">扫光</span>
+              <input type="color" id="ktvColor" value="#ff4d4d" aria-label="KTV 扫光颜色">
+              <button class="ui-switch" id="ktvSwitch" type="button" role="switch" aria-checked="false" aria-label="KTV 逐字扫光"></button>
+              <span class="ktv-tag">模糊</span>
+              <button class="ui-switch" id="ktvRevealSwitch" type="button" role="switch" aria-checked="false" aria-label="KTV 逐字模糊"></button>
             </div>
-            <input type="color" id="ktvColor" value="#ff4d4d" aria-label="KTV 扫光颜色">
-            <code class="hex" id="ktvHex">#FF4D4D</code>
-            <button class="ui-switch" id="ktvSwitch" type="button" role="switch" aria-checked="false" aria-label="KTV 逐字扫光"></button>
-          </div>
-
-          <div class="switch-row">
-            <div class="switch-copy">
-              <span class="switch-title">KTV 逐字模糊</span>
-              <span class="switch-desc">未唱到的字放大模糊半透明，逐字加载，与扫光互斥</span>
-            </div>
-            <button class="ui-switch" id="ktvRevealSwitch" type="button" role="switch" aria-checked="false" aria-label="KTV 逐字模糊"></button>
           </div>
         </div>
       </div>
@@ -667,11 +631,11 @@
     <section class="column">
       <div class="block block-scroll">
         <div class="block-head"><h2>滚动与换行</h2></div>
-        <div class="block-body">
+        <div class="block-body cols-2">
           <div class="setting">
             <label for="scrollSpeed">滚动速度</label>
             <div class="control">
-              <input type="range" id="scrollSpeed" min="10" max="150" value="45" aria-label="滚动速度">
+              <input type="range" id="scrollSpeed" min="0" max="150" step="5" value="45" aria-label="滚动速度">
               <span class="value" id="scrollSpeedVal">0.45</span><span class="unit">s</span>
             </div>
           </div>
@@ -681,12 +645,6 @@
               <input type="range" id="maxChars" min="6" max="24" value="10" aria-label="单行最大字数">
               <span class="value" id="maxCharsVal">10字</span><span class="unit">字</span>
             </div>
-          </div>
-          <div class="switch-row">
-            <div class="switch-copy">
-              <span class="switch-title">滚动动画</span>
-            </div>
-            <button class="ui-switch" id="scrollAnimSwitch" type="button" role="switch" aria-checked="true" aria-label="滚动动画"></button>
           </div>
         </div>
       </div>
@@ -709,18 +667,10 @@
             </div>
           </div>
 
-          <div class="switch-row">
-            <div class="switch-copy">
-              <span class="switch-title">显示三角标记</span>
-              <span class="switch-desc">与歌词文字作为整体对齐</span>
-            </div>
-            <button class="ui-switch" id="triSwitch" type="button" role="switch" aria-checked="true" aria-label="显示三角标记"></button>
-          </div>
-
           <div class="setting">
             <label for="triSize">箭头大小</label>
             <div class="control">
-              <input type="range" id="triSize" min="8" max="60" value="26" aria-label="箭头大小">
+              <input type="range" id="triSize" min="0" max="60" value="26" aria-label="箭头大小">
               <span class="value" id="triSizeVal">26</span><span class="unit">px</span>
             </div>
           </div>
@@ -779,7 +729,6 @@
             <label for="bgColor">背景色</label>
             <div class="control">
               <input type="color" id="bgColor" value="#00ff00" aria-label="绿幕背景色">
-              <code class="hex" id="bgHex">#00FF00</code>
               <span class="muted">仅绿幕模式</span>
             </div>
           </div>
@@ -813,7 +762,7 @@
               typeof window.pywebview.api.get_state === 'function');
   }
   const MOCK_STATE = {
-    version: '0.9.4', player: 'kugou',
+    version: '0.9.5', player: 'kugou',
     font_family: 'Microsoft YaHei',
     cur_color: '#ffffff', cur_size: 64,
     other_color: '#9a9a9a', other_size: 30,
@@ -843,7 +792,6 @@
         'SimSun', 'YouYuan', 'STXihei', 'Arial', 'Impact',
       ]));
     }
-    if (name === 'import_lrc') return Promise.resolve('cancelled');
     return Promise.resolve('ok');
   }
 
@@ -861,8 +809,6 @@
     const p = Number(s.position_ms) || 0;
     return Math.max(0, p + (Number(s.offset_ms) || 0));
   }
-
-  function hexUpper(v) { return String(v || '').toUpperCase(); }
 
   function rangeFill(el) {
     const min = Number(el.min) || 0;
@@ -995,7 +941,7 @@
     $('artist').textContent = s.artist || '';
     $('liveText').textContent = playing ? '播放中' : '已暂停';
     $('lamp').classList.toggle('off', !playing);
-    $('verText').textContent = 'v' + (s.version || '0.9.4') + ' 公测';
+    $('verText').textContent = 'v' + (s.version || '0.9.5') + ' 公测';
 
     const pos = livePos(S);
     const dur = Number(s.duration_ms) || 0;
@@ -1015,18 +961,21 @@
     const pName = PLAYER_NAMES[s.player] || PLAYER_NAMES.kugou;
     $('playerDot').className = 'dot ' + (s.connected ? 'ok' : 'bad');
     $('playerStatusText').textContent = s.connected ? (pName + '窗口正常') : ('未检测到' + pName);
-    $('lyricHint').textContent = s.lyric_error ||
-      ((s.lines && s.lines.length) ? '歌词已加载' : '等待歌词…');
+    const hasLines = !!(s.lines && s.lines.length);
+    const wordSync = hasLines && s.lines.some(l => l.words && l.words.length);
+    $('lyricHint').textContent = s.lyric_error || (hasLines
+      ? (wordSync ? '歌词已加载（逐字）' : '歌词已加载（LRC，无逐字效果）')
+      : '等待歌词…');
 
     syncOverlayBtn(!!s.overlay_open);
 
     syncRange('curSize', s.cur_size, 'curSizeVal');
     syncRange('otherSize', s.other_size, 'otherSizeVal');
-    syncRange('triSize', s.tri_size, 'triSizeVal');
+    syncRange('triSize', s.tri_size, 'triSizeVal', v => (v > 0 ? String(v) : '关'));
     syncRange('lineGap', s.line_gap, 'lineGapVal');
     syncRange('letterOffset', Math.round(Number(s.letter_offset) || 0), 'letterOffsetVal');
-    syncRange('scrollSpeed', Math.round((Number(s.scroll_speed) || 0.1) * 100),
-      'scrollSpeedVal', v => (v / 100).toFixed(2));
+    syncRange('scrollSpeed', Math.round((Number(s.scroll_speed) || 0) * 100),
+      'scrollSpeedVal', v => (v > 0 ? (v / 100).toFixed(2) : '关'));
     const mc = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
     syncRange('maxChars', mc, 'maxCharsVal', v => v + '字');
 
@@ -1034,10 +983,6 @@
     syncColor('otherColor', s.other_color);
     syncColor('ktvColor', s.karaoke_color || '#ff4d4d');
     syncColor('bgColor', s.bg_color || '#00ff00');
-    $('curHex').textContent = hexUpper(s.cur_color || '#ffffff');
-    $('otherHex').textContent = hexUpper(s.other_color || '#9a9a9a');
-    $('ktvHex').textContent = hexUpper(s.karaoke_color || '#ff4d4d');
-    $('bgHex').textContent = hexUpper(s.bg_color || '#00ff00');
 
     if (fontsLoaded && document.activeElement !== $('fontSelect')) {
       const sel = $('fontSelect');
@@ -1057,10 +1002,8 @@
     setPressed('nextSeg', 'next', s.next_rows);
     setPressed('bgSeg', 'bg', s.bg_mode || 'green');
     setPressed('ctSeg', 'ct', s.click_through ? '1' : '0');
-    setSwitch('triSwitch', s.triangle);
     setSwitch('ktvSwitch', s.karaoke);
     setSwitch('ktvRevealSwitch', s.karaoke_reveal);
-    setSwitch('scrollAnimSwitch', s.scroll_anim !== false);
     setPressed('dirSeg', 'dir', s.vertical ? 'v' : 'h');
     setPressed('playerSeg', 'player', s.player || 'kugou');
     // 双行时已播/预备行固定为 0；信笺模式保持只看当前句
@@ -1122,7 +1065,15 @@
 
   bindRange('curSize', 'curSizeVal', v => { S.cur_size = v; call('set_cur_size', v); });
   bindRange('otherSize', 'otherSizeVal', v => { S.other_size = v; call('set_other_size', v); });
-  bindRange('triSize', 'triSizeVal', v => { S.tri_size = v; call('set_tri_size', v); });
+  bindRange('triSize', 'triSizeVal', v => {
+    S.tri_size = v;
+    call('set_tri_size', v);
+    const on = v > 0;  // 箭头大小拉到 0 即隐藏三角标记
+    if (S.triangle !== on) {
+      S.triangle = on;
+      call('set_triangle', on);
+    }
+  }, v => (v > 0 ? String(v) : '关'));
   bindRange('lineGap', 'lineGapVal', v => { S.line_gap = v; call('set_line_gap', v); });
   bindRange('letterOffset', 'letterOffsetVal', v => {
     S.letter_offset = v;
@@ -1131,7 +1082,12 @@
   bindRange('scrollSpeed', 'scrollSpeedVal', v => {
     S.scroll_speed = v / 100;
     call('set_scroll_speed', v / 100);
-  }, v => (v / 100).toFixed(2));
+    const anim = v > 0;  // 速度拉到 0 即无滚动动画
+    if (S.scroll_anim !== anim) {
+      S.scroll_anim = anim;
+      call('set_scroll_anim', anim);
+    }
+  }, v => (v > 0 ? (v / 100).toFixed(2) : '关'));
   bindRange('maxChars', 'maxCharsVal', v => {
     S.max_chars = v;
     maxCharsLocalUntil = Date.now() + 800;
@@ -1142,22 +1098,18 @@
 
   bindColor('curColor', v => {
     S.cur_color = v;
-    $('curHex').textContent = hexUpper(v);
     call('set_cur_color', v);
   });
   bindColor('otherColor', v => {
     S.other_color = v;
-    $('otherHex').textContent = hexUpper(v);
     call('set_other_color', v);
   });
   bindColor('ktvColor', v => {
     S.karaoke_color = v;
-    $('ktvHex').textContent = hexUpper(v);
     call('set_karaoke_color', v);
   });
   bindColor('bgColor', v => {
     S.bg_color = v;
-    $('bgHex').textContent = hexUpper(v);
     call('set_bg_color', v);
   });
 
@@ -1188,7 +1140,6 @@
     call('set_click_through', v === '1');
   });
 
-  bindSwitch('triSwitch', on => { S.triangle = on; call('set_triangle', on); });
   bindSwitch('ktvSwitch', on => {
     S.karaoke = on;
     if (on) { S.karaoke_reveal = false; setSwitch('ktvRevealSwitch', false); }
@@ -1198,10 +1149,6 @@
     S.karaoke_reveal = on;
     if (on) { S.karaoke = false; setSwitch('ktvSwitch', false); }
     call('set_karaoke_reveal', on);
-  });
-  bindSwitch('scrollAnimSwitch', on => {
-    S.scroll_anim = on;
-    call('set_scroll_anim', on);
   });
 
   $('fontSelect').addEventListener('change', e => {
@@ -1257,11 +1204,6 @@
   });
 
   $('reloadBtn').addEventListener('click', () => call('refresh_lyrics'));
-  $('importBtn').addEventListener('click', async () => {
-    const r = await call('import_lrc');
-    if (r && r.startsWith('ok:')) alert('已导入 ' + r.slice(3) + ' 行歌词');
-    else if (r && r.startsWith('error:')) alert('导入失败: ' + r.slice(6));
-  });
 
   $('minBtn').addEventListener('click', () => call('minimize_console'));
   $('closeBtn').addEventListener('click', () => call('close_console'));
@@ -1298,11 +1240,38 @@
     if (!pollTimer) pollTimer = setInterval(refresh, 300);
   }
 
+  // 统一行距：把两列的行间距设为同一个值，剩余高度留给卡片之间
+  function balanceBlocks() {
+    const cols = Array.from(document.querySelectorAll('.column'));
+    // 先归零行距，量出卡片的自然高度（含内边距，不含行间距）
+    cols.forEach(col => col.style.setProperty('--row-gap', '0px'));
+    const data = cols.map(col => {
+      const blocks = Array.from(col.children).filter(el => el.classList.contains('block'));
+      const rows = blocks.map(b => {
+        const body = b.querySelector('.block-body');
+        const n = (!body || body.classList.contains('cols-2'))
+          ? 0 : Math.max(0, body.children.length - 1);
+        return { n, h: b.offsetHeight };
+      });
+      const gaps = rows.reduce((s, r) => s + r.n, 0);
+      const natural = rows.reduce((s, r) => s + r.h, 0);
+      return { col, gaps, extra: col.clientHeight - natural };
+    });
+    const usable = data.filter(d => d.gaps > 0);
+    if (!usable.length) return;
+    const step = Math.floor(Math.min.apply(null, usable.map(d => d.extra / d.gaps)));
+    const gap = Math.max(6, Math.min(22, step));
+    data.forEach(d => d.col.style.setProperty('--row-gap', gap + 'px'));
+  }
+
   // pywebview 的 API 在页面加载后注入；就绪后再切到真实数据
   window.addEventListener('pywebviewready', onApiReady);
 
   async function boot() {
     await loadFonts(S.font_family);
+    balanceBlocks();
+    window.addEventListener('resize', balanceBlocks);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(balanceBlocks);
     if (apiAvailable()) {
       onApiReady();
     } else {

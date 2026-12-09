@@ -19,14 +19,13 @@ import atexit
 from pathlib import Path
 from ctypes import wintypes
 
-from lyric_provider import parse_lrc
 from app_paths import (
     IS_FROZEN, BUNDLE_DIR, PUBLIC_DIR, DATA_DIR,
     CONFIG_PATH, STATE_PATH, CMD_PATH, WORKER_LOG,
 )
 from players import PLAYERS
 
-VERSION = "0.9.4"
+VERSION = "0.9.5"
 
 # 窗口/任务栏图标：放在 public 下，源码运行与打包后都能直接读到
 ICON_PATH = os.path.join(PUBLIC_DIR, "app.ico")
@@ -270,7 +269,7 @@ class Api:
         if self.cfg.get("lyric_mode") == "letter" or int(self.cfg.get("letter_rows", 2)) == 2:
             return "ok"
         return self._set("next_rows", max(0, min(5, int(v))))
-    def set_scroll_speed(self, v): return self._set("scroll_speed", max(0.1, min(1.5, float(v))))
+    def set_scroll_speed(self, v): return self._set("scroll_speed", max(0.0, min(1.5, float(v))))
     def set_sync_offset(self, v): return self._set("offset_ms", max(-3000, min(3000, int(v))))
     def set_bg_color(self, v):
         v = str(v or "")
@@ -386,26 +385,6 @@ class Api:
         self._send_cmd({"action": "refresh"})
         return "ok"
 
-    def import_lrc(self):
-        if not self._console_window:
-            return "no window"
-        import webview
-        try:
-            result = self._console_window.create_file_dialog(
-                webview.OPEN_DIALOG,
-                file_types=("LRC 歌词文件 (*.lrc)", "文本文件 (*.txt)", "所有文件 (*.*)"),
-            )
-            if not result:
-                return "cancelled"
-            path = result[0]
-            with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                text = f.read()
-            lines = parse_lrc(text)
-            self._send_cmd({"action": "set_lines", "lines": lines})
-            return f"ok:{len(lines)}"
-        except Exception as e:
-            return f"error:{e}"
-
     def _send_cmd(self, cmd):
         try:
             tmp = self.cmd_path + ".tmp"
@@ -480,7 +459,7 @@ def main():
 
     console = webview.create_window(
         "简流个性化歌词控制台", console_url,
-        width=1120, height=900,
+        width=1100, height=760,
         frameless=True, easy_drag=False, resizable=False,
         js_api=api,
     )

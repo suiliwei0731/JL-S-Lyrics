@@ -4,10 +4,10 @@ Unicode true
 !include "MUI2.nsh"
 
 !define APP_NAME "简流歌词工具（标准版）"
-!define SHORTCUT_NAME "简流歌词工具（标准版V0.9.4）"
+!define SHORTCUT_NAME "简流歌词工具（标准版V0.9.5）"
 !define APP_EXE "简流个性化歌词控制台.exe"
 !define OVERLAY_EXE "简流个性化歌词窗口.exe"
-!define APP_VERSION "0.9.4"
+!define APP_VERSION "0.9.5"
 !define PACKAGE_BASE "JL-S-PLT"
 !define RUNTIME_EXE "${PACKAGE_BASE}-Runtime-Setup.exe"
 !define APP_PUBLISHER "简流"

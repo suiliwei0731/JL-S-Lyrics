@@ -451,21 +451,16 @@ class PlayerState:
             self.lyric_error = ""
         threading.Thread(target=self._fetch_lyrics, args=(t, a, d), daemon=True).start()
 
-    def set_manual_lines(self, lines):
-        with self.lock:
-            self.lines = lines
-            self.lyric_status = "ok" if lines else "none"
-            self.lyric_error = "" if lines else "导入的歌词为空"
-
     def _fetch_lyrics(self, title, artist, duration_s, force=False):
         try:
-            lines = self.provider.get(title, artist, duration_s, force_refresh=force)
+            lines = self.provider.get(title, artist, duration_s,
+                                      force_refresh=force, prefer=self.player_id)
             with self.lock:
                 if self.title == title and self.artist == artist:
                     self.lines = lines
                     self.lyric_status = "ok" if lines else "none"
                     if not lines:
-                        self.lyric_error = "未找到同步歌词，可在控制台手动导入 LRC"
+                        self.lyric_error = "未找到同步歌词"
         except Exception as e:
             with self.lock:
                 self.lyric_status = "none"

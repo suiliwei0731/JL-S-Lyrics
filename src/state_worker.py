@@ -6,7 +6,7 @@
 同进程内无法中断，会冻住整个 UI。放到子进程后，主进程用看门狗杀进程重启即可，
 主 UI 永不冻结。
 
-命令通道：主进程写 cmd.json（refresh / set_lines），本子进程每 tick 读取并清除。
+命令通道：主进程写 cmd.json（refresh），本子进程每 tick 读取并清除。
 """
 import json
 import os
@@ -75,8 +75,6 @@ def main():
                 action = cmd.get("action")
                 if action == "refresh":
                     ks.refresh_lyrics(force=True)
-                elif action == "set_lines":
-                    ks.set_manual_lines(cmd.get("lines", []))
             except Exception:
                 pass
         try:

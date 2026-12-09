@@ -571,7 +571,8 @@
   }
 
   function scrollSpeedMs() {
-    return Math.max(0, (Number(stateCache && stateCache.scroll_speed) || 0.1) * 1000);
+    const v = Number(stateCache && stateCache.scroll_speed);
+    return Math.max(0, (Number.isFinite(v) ? v : 0.1) * 1000);
   }
 
   function scrollTransform(s, target) {
@@ -1062,6 +1063,8 @@
       pywebview.api.set_overlay_size(0, 140);
     }
   }
+
+  // 影响行高的配置：任一变化都要重新排字号并重新定位滚动目标
   // 影响行高的配置：任一变化都要重新排字号并重新定位滚动目标
   function layoutSig(s) {
     return [s.cur_size, s.other_size, s.line_gap, s.max_chars,
@@ -1099,8 +1102,7 @@
       if (!s.connected) msg = '未检测到' + (PLAYER_NAMES[s.player] || '播放器') +
         '，请打开播放器并播放歌曲';
       else if (s.lyric_status === 'searching') msg = '正在搜索歌词...';
-      else if (s.lyric_status === 'none') msg = (s.lyric_error || '暂无歌词') +
-        '<br><span style="font-size:0.45em;opacity:0.7">可在控制台手动导入 LRC</span>';
+      else if (s.lyric_status === 'none') msg = (s.lyric_error || '暂无歌词');
       else msg = '等待播放...';
       showHint(msg);
       placeTriangle(-1);
