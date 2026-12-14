@@ -1,9 +1,9 @@
-﻿# 简流歌词工具（标准版）离线打包脚本
-# 用法：powershell -ExecutionPolicy Bypass -File src\build\build.ps1 [-RebuildRuntime]
+﻿# 简流歌词工具（正式版）离线打包脚本
+# 用法：powershell -ExecutionPolicy Bypass -File build\build.ps1 [-RebuildRuntime]
 # 产物：
-#   src\dist\简流个性化歌词控制台\
-#   src\release\JL-S-PLT-Setup-<版本>.exe        （主程序，每次发版生成）
-#   src\release\JL-S-PLT-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
+#   dist\简流个性化歌词控制台\
+#   release\JL-S-PLT-Setup-<版本>.exe        （主程序，每次发版生成）
+#   release\JL-S-PLT-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
 param(
   [switch]$SkipWebView2Download,
   [switch]$RebuildRuntime
@@ -12,6 +12,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $packageBase = 'JL-S-PLT'
+$appVersion = python -c "import sys; sys.path.insert(0, 'src'); from _version import VERSION; print(VERSION)"
+if ($LASTEXITCODE -ne 0 -or -not $appVersion) { throw '无法从 src/_version.py 读取版本号' }
+$appVersion = $appVersion.Trim()
+Write-Host "应用版本：$appVersion"
 
 $build = Join-Path $root 'build'
 $dist = Join-Path $root 'dist'
@@ -66,8 +70,8 @@ $overlayExe = Join-Path $distDir '简流个性化歌词窗口.exe'
 Copy-Item -LiteralPath $mainExe -Destination $overlayExe -Force
 Write-Host "已生成浮窗进程副本：简流个性化歌词窗口.exe"
 
-# 3) 生成主程序安装包
-& $nsis (Join-Path $build 'installer.nsi')
+# 3) 生成主程序安装包（版本号与程序界面共用 src/_version.py）
+& $nsis "/DAPP_VERSION=$appVersion" (Join-Path $build 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'NSIS 生成安装包失败' }
 
 Get-ChildItem $release -Filter "$packageBase-*Setup*.exe" |

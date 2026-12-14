@@ -1,9 +1,9 @@
-﻿; 简流歌词工具（标准版）· WebView2 运行库安装包
+﻿; 简流歌词工具（正式版）· WebView2 运行库安装包
 ; 依赖不变，产物名固定为 JL-S-PLT-Runtime-Setup.exe，发布一次后各版本复用
 Unicode true
 !include "MUI2.nsh"
 
-!define RUNTIME_NAME "简流歌词工具（标准版）· WebView2 运行库"
+!define RUNTIME_NAME "简流歌词工具（正式版）· WebView2 运行库"
 !define PACKAGE_BASE "JL-S-PLT"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 

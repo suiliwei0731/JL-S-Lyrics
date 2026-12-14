@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>简流个性化歌词控制台</title>
+<link rel="stylesheet" href="css/shared.css">
+<link rel="stylesheet" href="css/console.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">
+      <img src="JL-S-icon.png" alt="">
+      <div>
+        <b>简流 弹幕歌词工具</b>
+        <span class="ver" id="verText">正式版</span>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button class="nav-item on" type="button" data-page="play" aria-current="page">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.6v10.8c0 .5.55.8.97.54l8.4-5.4a.64.64 0 0 0 0-1.08l-8.4-5.4a.64.64 0 0 0-.97.54Z"/></svg>
+        播放与同步
+      </button>
+      <button class="nav-item" type="button" data-page="style">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 3h12v2H2zm0 4h12v2H2zm0 4h8v2H2z"/></svg>
+        歌词样式
+      </button>
+      <button class="nav-item" type="button" data-page="layout">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 2h5v5H2zm7 0h5v5H9zM2 9h5v5H2zm7 0h5v5H9z"/></svg>
+        布局与输出
+      </button>
+      <button class="nav-item" type="button" data-page="bg">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 2a5 5 0 1 1 0 10A5 5 0 0 1 8 3z"/></svg>
+        背景与鼠标
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="k">Now Playing</div>
+      <div class="v" id="footTitle">未在播放</div>
+      <div class="live" id="footLive"><i></i><b id="footPlayer">酷狗音乐</b><span id="footState">待命</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumbs" id="crumbs">播放与同步</div>
+      <div class="topright">
+        <span class="status-dot" id="connStatus"><i class="bad"></i><span>未连接</span></span>
+        <span class="status-dot" id="lyricStatus"><i class="bad"></i><span>等待播放</span></span>
+        <div class="win">
+          <button type="button" id="minBtn" title="最小化" aria-label="最小化">
+            <svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" id="closeBtn" class="x" title="关闭" aria-label="关闭">
+            <svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.2 2.2l7.6 7.6M9.8 2.2l-7.6 7.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="content" id="content">
+      <!-- ── 播放与同步 ───────────────────────────────── -->
+      <section class="page on" data-page="play">
+        <div class="group">
+          <div class="row">
+            <label>播放器</label>
+            <div class="ctl">
+              <div class="picker" id="playerPicker">
+                <button class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="picker-label">酷狗音乐</span>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="picker-menu" role="listbox">
+                  <button class="picker-opt" type="button" role="option" data-value="kugou" aria-selected="true">酷狗音乐</button>
+                  <button class="picker-opt" type="button" role="option" data-value="qq" aria-selected="false">QQ 音乐</button>
+                  <button class="picker-opt" type="button" role="option" disabled>更多平台陆续接入</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <label>正在播放</label>
+            <div class="ctl">
+              <div class="songline">
+                <b id="playTitle">未在播放</b>
+                <span id="playArtist"></span>
+                <span class="tm" id="playCounter">0:00 / --:--</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <label>进度</label>
+            <div class="ctl">
+              <div class="track" role="progressbar" aria-label="播放进度">
+                <i id="progressFill"></i>
+                <b class="note" id="progressNote">
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2v11.1a4.5 4.5 0 1 0 2 3.7V6.4l7-1.6V2h-9z"/></svg>
+                </b>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <label for="offsetRange">延迟补偿</label>
+            <div class="ctl">
+              <input type="range" id="offsetRange" min="-3000" max="3000" step="10" value="0">
+              <input type="number" id="offsetNum" min="-3000" max="3000" step="10" value="0" aria-label="延迟补偿毫秒">
+              <span class="unit">ms</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <label>状态</label>
+            <div class="ctl"><span class="unit" id="statusText">未检测到播放器</span></div>
+          </div>
+        </div>
+
+        <div class="actions actions-lg">
+          <button class="btn" id="reloadBtn" type="button">重新搜索歌词</button>
+          <button class="btn pri" id="overlayBtn" type="button">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.6v10.8c0 .5.55.8.97.54l8.4-5.4a.64.64 0 0 0 0-1.08l-8.4-5.4a.64.64 0 0 0-.97.54Z"/></svg>
+            <span id="overlayLabel">开启歌词窗口</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ── 歌词样式 ─────────────────────────────────── -->
+      <section class="page" data-page="style">
+        <div class="group">
+          <div class="row">
+            <label>字体</label>
+            <div class="ctl">
+              <div class="picker" id="fontPicker">
+                <button class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="picker-label">加载中…</span>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="picker-menu" role="listbox"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <label for="curColor">当前歌词</label>
+            <div class="ctl">
+              <button class="swatch" type="button" id="curColor" data-color="#ffffff" aria-label="当前歌词颜色" aria-haspopup="dialog"></button>
+              <input type="range" id="curSize" min="24" max="140" value="64" aria-label="当前歌词字号">
+              <span class="val" id="curSizeVal">64</span><span class="unit">px</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <label for="otherColor">上下歌词</label>
+            <div class="ctl">
+              <button class="swatch" type="button" id="otherColor" data-color="#9a9a9a" aria-label="上下歌词颜色" aria-haspopup="dialog"></button>
+              <input type="range" id="otherSize" min="12" max="80" value="30" aria-label="上下歌词字号">
+              <span class="val" id="otherSizeVal">30</span><span class="unit">px</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <label>文字方向</label>
+            <div class="ctl">
+              <div class="seg" id="dirSeg" role="group" aria-label="文字方向">
+                <button type="button" data-dir="h" aria-pressed="true">横向</button>
+                <button type="button" data-dir="v" aria-pressed="false">竖向</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row">
+            <label>逐字扫光</label>
+            <div class="ctl">
+              <button class="swatch" type="button" id="ktvColor" data-color="#ff4d4d" aria-label="逐字扫光颜色" aria-haspopup="dialog"></button>
+              <button class="sw" id="ktvSwitch" type="button" role="switch" aria-checked="false" aria-label="逐字扫光"></button>
+            </div>
+          </div>
+
+          <div class="row">
+            <label>逐字模糊</label>
+            <div class="ctl">
+              <button class="sw" id="ktvRevealSwitch" type="button" role="switch" aria-checked="false" aria-label="逐字模糊"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 布局与输出 ───────────────────────────────── -->
+      <section class="page" data-page="layout">
+        <div class="group">
+          <div class="row">
+            <label>歌词布局</label>
+            <div class="ctl">
+              <div class="picker" id="layoutPicker">
+                <button class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="picker-label">单行平行 · 左对齐</span>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="picker-menu" role="listbox">
+                  <button class="picker-opt" type="button" role="option" data-value="parallel-left-1">单行平行 · 左对齐</button>
+                  <button class="picker-opt" type="button" role="option" data-value="parallel-center-1">单行平行 · 居中</button>
+                  <button class="picker-opt" type="button" role="option" data-value="parallel-right-1">单行平行 · 右对齐</button>
+                  <button class="picker-opt" type="button" role="option" data-value="parallel-left-2">双行错位 · 左对齐</button>
+                  <button class="picker-opt" type="button" role="option" data-value="fan-left-1">扇形展开 · 左对齐</button>
+                  <button class="picker-opt" type="button" role="option" data-value="fan-right-1">扇形展开 · 右对齐</button>
+                  <button class="picker-opt" type="button" role="option" data-value="letter-left-2">双行信笺 · 左对齐</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row" data-freeze="arrow">
+            <label for="triSize">箭头大小</label>
+            <div class="ctl">
+              <input type="range" id="triSize" min="0" max="60" value="26" aria-label="箭头大小">
+              <span class="val" id="triSizeVal">26</span><span class="unit">px</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <label for="lineGap">行间距</label>
+            <div class="ctl">
+              <input type="range" id="lineGap" min="0" max="100" value="14" aria-label="行间距">
+              <span class="val" id="lineGapVal">14</span><span class="unit">px</span>
+            </div>
+          </div>
+
+          <div class="row" data-freeze="offset">
+            <label for="letterOffset">双行错位</label>
+            <div class="ctl">
+              <input type="range" id="letterOffset" min="0" max="600" step="5" value="200" aria-label="双行错位">
+              <span class="val" id="letterOffsetVal">200</span><span class="unit">px</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <label for="maxChars">单句字数</label>
+            <div class="ctl">
+              <input type="range" id="maxChars" min="6" max="24" value="10" aria-label="单句最大字数">
+              <span class="val" id="maxCharsVal">10</span><span class="unit">字</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <label for="scrollSpeed">滚动时长</label>
+            <div class="ctl">
+              <input type="range" id="scrollSpeed" min="0" max="150" step="5" value="45" aria-label="滚动时长">
+              <span class="val" id="scrollSpeedVal">0.45</span><span class="unit">s</span>
+            </div>
+          </div>
+
+          <div class="row" data-freeze="rows">
+            <label>已播行数</label>
+            <div class="ctl">
+              <div class="seg" id="prevSeg" role="group" aria-label="已播行数">
+                <button type="button" data-prev="0" aria-pressed="false">0</button>
+                <button type="button" data-prev="1" aria-pressed="true">1</button>
+                <button type="button" data-prev="2" aria-pressed="false">2</button>
+                <button type="button" data-prev="3" aria-pressed="false">3</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row" data-freeze="rows">
+            <label>预备行数</label>
+            <div class="ctl">
+              <div class="seg" id="nextSeg" role="group" aria-label="预备行数">
+                <button type="button" data-next="0" aria-pressed="false">0</button>
+                <button type="button" data-next="1" aria-pressed="true">1</button>
+                <button type="button" data-next="2" aria-pressed="false">2</button>
+                <button type="button" data-next="3" aria-pressed="false">3</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── 背景与鼠标 ───────────────────────────────── -->
+      <section class="page" data-page="bg">
+        <div class="group">
+          <div class="row">
+            <label>背景模式</label>
+            <div class="ctl">
+              <div class="seg" id="bgSeg" role="group" aria-label="背景模式">
+                <button type="button" data-bg="green" aria-pressed="true">绿幕</button>
+                <button type="button" data-bg="transparent" aria-pressed="false">透明</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="row" data-freeze="bgcolor">
+            <label for="bgColor">背景色</label>
+            <div class="ctl">
+              <button class="swatch" type="button" id="bgColor" data-color="#00ff00" aria-label="绿幕背景色" aria-haspopup="dialog"></button>
+              <span class="unit">仅绿幕模式生效</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <label>鼠标模式</label>
+            <div class="ctl">
+              <div class="seg" id="ctSeg" role="group" aria-label="鼠标模式">
+                <button type="button" data-ct="0" aria-pressed="true">移动</button>
+                <button type="button" data-ct="1" aria-pressed="false">穿透</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="cp" id="cpPop" role="dialog" aria-label="取色" hidden>
+  <div class="cp-sv" id="cpSv"><span class="cp-dot" id="cpDot"></span></div>
+  <div class="cp-hue" id="cpHue"><span class="cp-hue-dot" id="cpHueDot"></span></div>
+  <div class="cp-row">
+    <button class="cp-drop" id="cpDrop" type="button" title="从屏幕吸色" aria-label="从屏幕吸色">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m2 22 1-1h3l9-9"/>
+        <path d="M3 21v-3l9-9"/>
+        <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/>
+      </svg>
+    </button>
+    <input class="cp-hex" id="cpHex" maxlength="22" spellcheck="false" autocomplete="off" aria-label="颜色值">
+    <button class="cp-fmt" id="cpFmt" type="button" title="切换色值格式" aria-label="切换色值格式">HEX</button>
+  </div>
+  <div class="cp-foot">
+    <div class="cp-presets" id="cpPresets"></div>
+  </div>
+</div>
+
+<script src="js/shared.js"></script>
+<script src="js/console.js"></script>
+</body>
+</html>

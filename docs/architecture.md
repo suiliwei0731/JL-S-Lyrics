@@ -1,0 +1,98 @@
+# 系统架构
+
+## 1. 进程模型
+
+程序保留三个进程，通过用户数据目录中的 JSON 文件松耦合通信：
+
+```text
+python src/app.py（或安装后的控制台 exe）
+├─ 控制台进程
+│  ├─ pywebview + frontend/console.html
+│  ├─ 每 300ms 读取一次聚合状态
+│  ├─ 每 1s 检查 worker；快照超过 4s 未更新则重启 worker
+│  └─ 按需拉起浮窗进程：--overlay <控制台 PID>
+├─ 采集 worker 进程
+│  ├─ player/state.py：GSMTC 元数据 + UIA / timeline 进度
+│  ├─ 每 0.3s 原子写入 state.json
+│  └─ 父进程退出后自动结束
+└─ 歌词浮窗进程
+   ├─ pywebview + frontend/overlay.html
+   ├─ 每 100ms 读取配置与播放状态，带重入保护
+   └─ 父进程退出后自动结束
+```
+
+UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看门狗只负责重启 worker，不把采集逻辑搬回主进程。控制台关闭时必须连带结束 worker 和浮窗，不能留下孤儿进程。
+
+## 2. 源码职责
+
+| 路径 | 职责 |
+| --- | --- |
+| `src/app.py` | 程序入口、控制台/浮窗/worker 模式分派 |
+| `src/app_paths.py` | 只读资源路径、用户数据路径、旧数据目录迁移 |
+| `src/_version.py` | 应用、项目元数据与安装包的版本号单一来源 |
+| `src/core/config.py` | 配置默认值、字段校验、历史迁移、行型派生规则 |
+| `src/core/ipc.py` | JSON 读取与“临时文件 + fsync + os.replace”原子写 |
+| `src/core/logging_setup.py` | 控制台、浮窗、worker 日志配置与轮转 |
+| `src/players.py` | 酷狗、QQ 音乐注册表与播放器差异配置（网易云已排查，暂不支持） |
+| `src/player/state.py` | 播放状态采样、进度锚点、切歌检测、歌词搜索触发 |
+| `src/player/worker.py` | 独立采集进程、命令处理、状态写盘、父进程守卫 |
+| `src/lyrics/` | KRC/QRC/LRC 解析、本地与在线来源、缓存和查询编排 |
+| `src/qrc_decoder.py` | QQ 音乐本地 QRC 解码：QMC 异或 + 三段 DES + zlib |
+| `src/ui/console_api.py` | 配置 setter、状态聚合、worker 看门狗、浮窗进程管理 |
+| `src/ui/screen_pick.py` | 屏幕取色（全屏透明取色层 + 十字光标 + GDI GetPixel），供取色器吸管使用 |
+| `src/ui/overlay_api.py` | 浮窗状态聚合、鼠标模式、窗口尺寸调整 |
+| `src/ui/window.py` | pywebview/Win32 窗口辅助 |
+| `src/frontend/` | 两个页面的 HTML、页面专属 CSS/JS、最小共用资源和图标 |
+| `build/` | PyInstaller spec、NSIS 脚本、PowerShell 构建入口 |
+| `tests/` | 配置、IPC、歌词解析/匹配、播放状态和 QRC 解码测试 |
+
+控制台当前不渲染歌词预览；真实歌词渲染只在浮窗页面。`shared.css` 和 `shared.js` 只保存两页真正共用的内容，页面特有的 `livePos`、主题变量和渲染逻辑不强行合并。
+
+## 3. 文件 IPC
+
+可写数据统一位于：
+
+```text
+%LOCALAPPDATA%\TiktokLiveBroadcast-PersonalizedLyricsTool\Standard
+```
+
+| 文件 | 写入方 | 读取方 | 用途 |
+| --- | --- | --- | --- |
+| `config.json` | 控制台 | 控制台、浮窗 | 字体、颜色、布局、背景、鼠标模式等配置 |
+| `state.json` | worker | 控制台、浮窗 | 播放快照、歌词行、歌词状态、快照时间 |
+| `cmd.json` | 控制台 | worker | 一次性命令，例如强制重新搜索歌词 |
+| `cache/` | 歌词提供器 | 歌词提供器 | 歌词磁盘缓存 |
+| `*.log` | 各进程 | 维护人员 | 运行与异常证据 |
+
+所有 JSON 写盘必须经过 `core.ipc.atomic_write_json`，读取失败时调用方沿用最后一次有效快照，避免配置或歌词闪烁。新增配置字段必须同时更新 `DEFAULTS`、`FIELD_RULES`、读取端和保存端。
+
+`state.json` 的关键字段包括：
+
+- `title`、`artist`、`player`、`connected`、`playing`；
+- `position_ms`、`duration_ms`、`ts`；
+- `lyric_status`、`lyric_error`、`lines`；
+- 每行歌词包含 `start_ms`、`end_ms`、`text`，逐字歌词还包含 `words`。
+
+`position_ms` 是采集快照位置，不是前端实时时钟。浮窗只在播放中且快照滞后小于 2 秒时做本地外推，`offset_ms` 只在浮窗 `livePos` 应用一次。
+
+## 4. 歌词与渲染链路
+
+```text
+播放器状态
+  → player/state.py 检测歌曲与进度
+  → lyrics/provider.py 本地歌词 → 当前播放器在线来源 → lrclib
+  → 解析为统一 lines / words 并写入 state.json
+  → overlay.js 的 livePos + findIdx 定位当前行
+  → 行样式、滚动、尺寸测量、KTV 扫光或逐字模糊
+```
+
+歌词时间戳只能由解析层生成；单句字数（超长句在显示层拆成多句）、对齐、扇形和信笺只改变显示层，不改 `start_ms`、`end_ms` 或 `words`。浮窗高度通过隐藏测量盒按真实字体和宽度测量，不能按字符数估算。
+
+## 5. 资源与构建
+
+- 源码运行：`app_paths.py` 从 `src/` 定位 `frontend/`。
+- PyInstaller：`build/app.spec` 把 `src/frontend/` 收集到程序资源目录的 `frontend/`。
+- 构建入口固定为仓库根目录的 `build/build.ps1`。
+- `dist/` 保存 onedir 程序，`release/` 保存 NSIS 安装包，两者均不提交。
+- `build/pyinstaller/` 和 `build/webview2/` 是生成或下载内容，也不提交。
+- 版本只修改 `src/_version.py`；构建脚本读取它并传给 NSIS，安装包名、快捷方式和卸载注册信息随之更新。

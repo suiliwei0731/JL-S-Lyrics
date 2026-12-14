@@ -8,15 +8,19 @@
 
 命令通道：主进程写 cmd.json（refresh），本子进程每 tick 读取并清除。
 """
-import json
 import os
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from player_state import PlayerState
+# 开发态以 `python src/player/worker.py <pid>` 拉起时，脚本目录是 src/player，
+# sys.path[0] 只含 src/player，找不到 player 包本身与 players/core 等顶层模块；
+# 这里把 src（当前文件的父目录）加入路径，保证两种启动方式都能导入。
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from player.state import PlayerState
 from players import read_player_id
 from app_paths import STATE_PATH, CMD_PATH, DATA_DIR
+from core import ipc
+from core.logging_setup import setup_logging
 
 os.makedirs(DATA_DIR, exist_ok=True)
 
@@ -35,13 +39,6 @@ def _parent_pid_from_argv():
 PARENT_PID = _parent_pid_from_argv()
 
 
-def _atomic_write(path, data):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
-    os.replace(tmp, path)
-
-
 def _parent_alive():
     if not PARENT_PID:
         return True
@@ -58,29 +55,27 @@ def _parent_alive():
 
 
 def main():
+    setup_logging("worker")
     ks = PlayerState(read_player_id())
     ks.start()
     while True:
         if not _parent_alive():
             break
         # 处理主进程下发的命令
-        if os.path.exists(CMD_PATH):
+        cmd = ipc.read_json(CMD_PATH)
+        if cmd is not None:
             try:
-                with open(CMD_PATH, "r", encoding="utf-8") as f:
-                    cmd = json.load(f)
-                try:
-                    os.remove(CMD_PATH)
-                except Exception:
-                    pass
+                os.remove(CMD_PATH)
+            except Exception:
+                pass
+            if isinstance(cmd, dict):
                 action = cmd.get("action")
                 if action == "refresh":
                     ks.refresh_lyrics(force=True)
-            except Exception:
-                pass
         try:
             snap = ks.snapshot()
             snap["ts"] = time.time()
-            _atomic_write(STATE_PATH, snap)
+            ipc.atomic_write_json(STATE_PATH, snap)
         except Exception:
             pass
         time.sleep(0.3)

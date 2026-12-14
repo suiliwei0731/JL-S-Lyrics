@@ -8,8 +8,9 @@ import os
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
+SRC = os.path.join(ROOT, "src")
 
-datas = [(os.path.join(ROOT, "public"), "public")]
+datas = [(os.path.join(SRC, "frontend"), "frontend")]
 binaries = []
 hiddenimports = ["webview.platforms.winforms"]
 
@@ -24,8 +25,8 @@ for pkg in ("winsdk", "uiautomation", "comtypes"):
 hiddenimports += collect_submodules("comtypes.gen")
 
 a = Analysis(
-    [os.path.join(ROOT, "app.py")],
-    pathex=[ROOT],
+    [os.path.join(SRC, "app.py")],
+    pathex=[SRC],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

@@ -1,13 +1,15 @@
-﻿; 简流歌词工具（标准版）安装包（按用户安装，无需管理员权限）
+﻿; 简流歌词工具（正式版）安装包（按用户安装，无需管理员权限）
 ; 只包含主程序；WebView2 依赖由 JL-S-PLT-Runtime-Setup.exe 单独安装
 Unicode true
 !include "MUI2.nsh"
 
-!define APP_NAME "简流歌词工具（标准版）"
-!define SHORTCUT_NAME "简流歌词工具（标准版V0.9.5）"
+!ifndef APP_VERSION
+  !error "请通过 build.ps1 构建，由 src/_version.py 提供 APP_VERSION"
+!endif
+!define APP_NAME "简流歌词工具（正式版）"
+!define SHORTCUT_NAME "简流歌词工具（正式版V${APP_VERSION}）"
 !define APP_EXE "简流个性化歌词控制台.exe"
 !define OVERLAY_EXE "简流个性化歌词窗口.exe"
-!define APP_VERSION "0.9.5"
 !define PACKAGE_BASE "JL-S-PLT"
 !define RUNTIME_EXE "${PACKAGE_BASE}-Runtime-Setup.exe"
 !define APP_PUBLISHER "简流"
@@ -75,7 +77,9 @@ Section "主程序" SecMain
   ; 清理更早版本留下的桌面与开始菜单快捷方式
   Delete "$DESKTOP\简流 个性化歌词（酷狗版）.lnk"
   Delete "$DESKTOP\简流 个性化歌词（标准版）.lnk"
+  Delete "$DESKTOP\简流歌词工具（标准版V*.lnk"
   RMDir /r "$SMPROGRAMS\简流 个性化歌词（酷狗版）"
+  RMDir /r "$SMPROGRAMS\简流歌词工具（标准版）"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME}"

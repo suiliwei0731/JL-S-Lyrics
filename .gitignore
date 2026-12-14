@@ -13,14 +13,19 @@ src/worker.err.log
 src/config.json
 src/cache/
 
-# 构建产物
-src/dist/
-src/build/pyinstaller/
-src/build/webview2/
-src/release/
+# 构建产物（构建脚本保留在 build/，产物不提交）
+dist/
+build/pyinstaller/
+build/webview2/
+release/
+
+# 工具缓存
+.ruff_cache/
+.pytest_cache/
 
 # 临时文件
 *.tmp
+.trae-html-share-packages/
 
 # 内部资料（不公开）
 design/
