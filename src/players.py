@@ -2,7 +2,7 @@
 """播放器注册表。
 
 不同音乐客户端在进程名、GSMTC AUMID、窗口标题格式和进度来源上的差异
-集中收敛在这里；状态采集（player_state.py）只按 player id 取配置，
+集中收敛在这里；状态采集（player/state.py）只按 player id 取配置，
 新增播放器只需在 PLAYERS 里补一项。
 
 - title_source=window：优先读客户端窗口标题里的「歌手 - 歌名」（酷狗）
@@ -10,9 +10,9 @@
 - progress=uia        ：用 UIA 进度条，精度最高（酷狗）
 - progress=gsmtc      ：用 GSMTC timeline，QQ 音乐通用
 """
-import json
 
 from app_paths import CONFIG_PATH
+from core import ipc
 
 PLAYERS = [
     {
@@ -48,11 +48,8 @@ def get_player(player_id):
 
 def read_player_id():
     """读取 config.json 里保存的播放器 id（worker 启动时调用）。"""
-    try:
-        with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-            pid = (json.load(f) or {}).get("player")
-        if pid in _BY_ID:
-            return pid
-    except Exception:
-        pass
+    saved = ipc.read_json(CONFIG_PATH, {})
+    pid = (saved or {}).get("player")
+    if pid in _BY_ID:
+        return pid
     return DEFAULT_PLAYER

@@ -8,7 +8,7 @@
 这里用 completed 回调 + Event 做同步等待。
 """
 import ctypes
-import json
+import logging
 import re
 import threading
 import time
@@ -19,8 +19,11 @@ from winsdk.windows.media.control import (
 )
 
 from app_paths import STATE_PATH
-from lyric_provider import LyricProvider
+from core import ipc
+from lyrics.provider import LyricProvider
 from players import get_player
+
+logger = logging.getLogger("player")
 
 TIME_RE = re.compile(r'(\d{1,2}):(\d{2})\s*/\s*(\d{1,2}):(\d{2})')
 
@@ -107,6 +110,19 @@ def _parse_window_track(window_text, player):
     return (second, first) if player.get("artist_first") else (first, second)
 
 
+def _track_key(title, artist, album="", track_no=None):
+    """歌曲身份标识（用于切歌判断）。
+
+    歌名 + 歌手不足以区分同名歌曲（专辑版 / Live 版 / 不同专辑收录），
+    GSMTC 能给出专辑名与曲目号时一并纳入；酷狗只有窗口标题时退化为
+    「歌名 + 歌手」，再由时长差做二次判断。
+    """
+    def norm(value):
+        return (value or "").strip().lower()
+
+    return (norm(title), norm(artist), norm(album), track_no or 0)
+
+
 def _bfs_find(win, predicate, max_nodes=5000):
     q = [win]
     n = 0
@@ -128,6 +144,7 @@ def _bfs_find(win, predicate, max_nodes=5000):
 class PlayerState:
     POLL_INTERVAL = 0.5  # 秒
     GSMTC_TIMEOUT = 1.5  # GSMTC 兜底读取最长等待，避免拖住切歌更新
+    EXTRAPOLATE_MAX = 2.0  # 采样中断时最多外推的秒数
 
     def __init__(self, player_id="kugou"):
         self.player_id = player_id
@@ -147,6 +164,7 @@ class PlayerState:
         self._uia_read_time = 0.0
         self._last_title = ""
         self._last_artist = ""
+        self._last_key = ""
         self._last_duration = 0
         self._stop = False
         self._thread = None
@@ -159,9 +177,13 @@ class PlayerState:
         否则新进程从 0 开始，而 UIA 进度一时读不到时会显示 0:00、歌词停在第一句。
         只在最近 30 秒内的快照上补时间差，避免几天后启动时把旧进度当成本次进度。
         """
+        snap = ipc.read_json(STATE_PATH)
+        if not snap:
+            return
         try:
-            with open(STATE_PATH, "r", encoding="utf-8") as f:
-                snap = json.load(f)
+            # 换了播放器（配置里的 player 变了）就不能沿用另一家的进度
+            if snap.get("player") and snap.get("player") != self.player_id:
+                return
             title = (snap.get("title") or "").strip()
             if not title:
                 return
@@ -185,6 +207,8 @@ class PlayerState:
                     self.lyric_status = "ok"
                 self._last_title = self.title
                 self._last_artist = self.artist
+                # 记下恢复曲目的身份：下次采样仍是这首歌时不重复搜歌词
+                self._last_key = _track_key(self.title, self.artist)
                 self._last_duration = dur
         except Exception:
             pass
@@ -207,8 +231,10 @@ class PlayerState:
             if self.playing and self._uia_read_time:
                 # 有上次采样（或重启时从快照继承的位置）才按本地时钟外推。
                 # 没有锚点时不能外推，否则会把系统运行时长当成播放进度。
-                gap = time.monotonic() - self._uia_read_time
-                interp = self._uia_pos_s + max(0.0, gap)
+                # 外推封顶：采样链路中断时宁可停在旧位置，也不要一路漂到歌曲结尾。
+                gap = min(max(0.0, time.monotonic() - self._uia_read_time),
+                          self.EXTRAPOLATE_MAX)
+                interp = self._uia_pos_s + gap
             else:
                 interp = float(self._uia_pos_s)
             # 位置不超过歌曲时长
@@ -234,8 +260,8 @@ class PlayerState:
             while not self._stop:
                 try:
                     self._tick()
-                except Exception as e:
-                    print(f"[player] tick error: {e!r}", flush=True)
+                except Exception:
+                    logger.exception("player tick error")
                 time.sleep(self.POLL_INTERVAL)
 
     def _find_window(self):
@@ -297,33 +323,55 @@ class PlayerState:
     def _read_gsmtc(self):
         """读取当前播放器的 GSMTC 会话。
 
-        返回 (title, artist, playing, session_found, pos_ms, dur_ms)。
+        返回 (title, artist, playing, session_found, pos_ms, dur_ms, album, track_no)。
         QQ 的进度也来自这里的 timeline；酷狗仅作兜底。
+
+        同一播放器可能残留多个会话（多设备 / 多窗口），优先取正在播放的那个，
+        否则会读到后台暂停的旧会话，表现为「歌名对、进度不动」。
         """
-        g_title = g_artist = ""
+        g_title = g_artist = g_album = ""
+        g_track_no = None
         g_playing = None
         g_session = False
         g_pos_ms = g_dur_ms = None
         try:
             mgr = _await_op(SessionManager.request_async(), timeout=self.GSMTC_TIMEOUT)
+            sessions = []
             for s in mgr.get_sessions():
                 aumid = (s.source_app_user_model_id or "").lower()
-                if not any(k in aumid for k in self.player["aumid"]):
-                    continue
-                g_session = True
-                props = _await_op(s.try_get_media_properties_async(), timeout=self.GSMTC_TIMEOUT)
-                info = s.get_playback_info()
-                g_title = props.title or ""
-                g_artist = props.artist or ""
-                g_playing = (info.playback_status == STATUS_PLAYING)
+                if any(k in aumid for k in self.player["aumid"]):
+                    sessions.append(s)
+            if not sessions:
+                return (g_title, g_artist, g_playing, g_session,
+                        g_pos_ms, g_dur_ms, g_album, g_track_no)
+            g_session = True
+            session = sessions[0]
+            for s in sessions:
                 try:
-                    g_pos_ms, g_dur_ms = self._read_timeline(s, g_playing)
+                    if s.get_playback_info().playback_status == STATUS_PLAYING:
+                        session = s
+                        break
                 except Exception:
                     pass
-                break
+            props = _await_op(session.try_get_media_properties_async(),
+                              timeout=self.GSMTC_TIMEOUT)
+            info = session.get_playback_info()
+            g_title = props.title or ""
+            g_artist = props.artist or ""
+            g_album = getattr(props, "album_title", "") or ""
+            try:
+                g_track_no = int(getattr(props, "track_number", 0)) or None
+            except Exception:
+                g_track_no = None
+            g_playing = (info.playback_status == STATUS_PLAYING)
+            try:
+                g_pos_ms, g_dur_ms = self._read_timeline(session, g_playing)
+            except Exception:
+                pass
         except Exception:
             pass
-        return g_title, g_artist, g_playing, g_session, g_pos_ms, g_dur_ms
+        return (g_title, g_artist, g_playing, g_session,
+                g_pos_ms, g_dur_ms, g_album, g_track_no)
 
     def _read_timeline(self, session, playing):
         """从 GSMTC timeline 读取进度/时长（毫秒），并补偿采样延迟。"""
@@ -386,12 +434,14 @@ class PlayerState:
                 pass
 
         # 2) GSMTC：QQ 必读；酷狗有窗口标题时跳过，避免拖慢切歌
-        g_title = g_artist = ""
+        g_title = g_artist = g_album = ""
+        g_track_no = None
         g_playing = None
         g_session = False
         g_pos_ms = g_dur_ms = None
         if self.player["title_source"] == "gsmtc" or not w_title:
-            g_title, g_artist, g_playing, g_session, g_pos_ms, g_dur_ms = self._read_gsmtc()
+            (g_title, g_artist, g_playing, g_session,
+             g_pos_ms, g_dur_ms, g_album, g_track_no) = self._read_gsmtc()
         if w_title and not g_title:
             g_title, g_artist = w_title, w_artist
 
@@ -424,19 +474,30 @@ class PlayerState:
                 self._uia_read_time = time.monotonic()
             self.playing = playing
 
+            # 歌曲身份：歌名 + 歌手 + 专辑 + 曲目号；同名歌曲（专辑版 / Live 版）
+            # 靠专辑与曲目号区分，GSMTC 给不出时再用时长差兜底。
+            # 只有歌名本身来自 GSMTC 时才带专辑/曲目号，避免窗口标题与
+            # GSMTC 元数据来回切换导致身份抖动、误判切歌。
+            key = _track_key(self.title, self.artist,
+                             g_album if g_title else "",
+                             g_track_no if g_title else None)
+            same_track = bool(self._last_key) and key == self._last_key
+            if (same_track and self._last_duration and self.duration_s
+                    and abs(self.duration_s - self._last_duration) > 3):
+                same_track = False
+
             # 切歌：丢掉上一首的进度锚点与歌词，避免新歌沿用旧位置/旧歌词
-            if g_title and self._last_title and g_title != self._last_title:
+            if self.title and self._last_key and not same_track:
                 self._uia_pos_s = 0.0
                 self._uia_read_time = time.monotonic()
                 self.lines = []
                 self.lyric_status = "searching"
 
-            # 切歌检测 → 触发搜歌词（必须在 lock 外触发：_trigger_fetch 会再取 lock，
-            # 普通 Lock 不可重入，在锁内调用会死锁）
-            title_changed = (self.title != self._last_title or self.artist != self._last_artist)
-            dur_changed = (self.duration_s and self.duration_s != self._last_duration)
-
-            if (title_changed or (dur_changed and not self.lines)) and self.title:
+            # 首次识别 / 切歌 / 时长补齐但还没有歌词 → 触发搜歌词
+            # （必须在 lock 外触发：_trigger_fetch 会再取 lock，普通 Lock 不可重入）
+            dur_changed = bool(self.duration_s and self.duration_s != self._last_duration)
+            if self.title and (not same_track or (dur_changed and not self.lines)):
+                self._last_key = key
                 self._last_title = self.title
                 self._last_artist = self.artist
                 self._last_duration = self.duration_s

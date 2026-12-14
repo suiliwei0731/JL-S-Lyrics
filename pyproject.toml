@@ -1,0 +1,45 @@
+# JL-S-Lyrics 工程配置
+# 本项目通过 PyInstaller 打包为 Windows 桌面安装包，不作为 pip 分发包；
+# 此文件集中管理项目元数据与开发工具（Ruff / Pytest）配置。
+# 运行时依赖见 requirements.txt，开发依赖见 requirements-dev.txt。
+
+[project]
+name = "jl-s-lyrics"
+dynamic = ["version"]
+description = "简流个性化歌词工具 — 抖音直播伴侣实时歌词浮窗（酷狗 / QQ 音乐）"
+requires-python = ">=3.12"
+
+# 项目不通过 pip 分发；以下配置仅让项目元数据复用应用版本号。
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["_version"]
+
+[tool.setuptools.dynamic]
+version = {attr = "_version.VERSION"}
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = [
+    "src/cache",
+    "build",
+    "dist",
+    "release",
+    "cache",
+    ".ruff_cache",
+]
+
+[tool.ruff.lint]
+# 阶段 A：只启用「抓真实错误」的规则集（语法、未定义名、未用导入等），
+# 现有代码已满足，质量门禁从第一天起为绿。
+# 风格规则（I 导入排序 / UP pyupgrade / BLE 裸异常 / S bandit / SIM 简化等）
+# 暂不启用：它们主要命中 except: pass 与编码声明等，会在阶段 B/C/D
+# 随对应模块重构（配置中心化、日志接入、模块拆分）逐步启用并修复，
+# 避免在阶段 A 做一次性大改动。
+select = ["E4", "E7", "E9", "F"]
+
+[tool.pytest.ini_options]
+# 源码以扁平 import（from app_paths import ...）组织，把 src 加入 sys.path
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"

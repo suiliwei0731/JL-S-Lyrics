@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """运行时路径约定。
 
-- 只读资源（public 页面）随程序打包，位于 PyInstaller 的 _MEIPASS 或源码目录；
+- 只读资源（frontend 页面）随程序打包，位于 PyInstaller 的 _MEIPASS 或源码目录；
 - 可写数据（配置/状态/歌词缓存/日志）统一放
   %LOCALAPPDATA%\\TiktokLiveBroadcast-PersonalizedLyricsTool\\<版本名>，
   安装到只读目录时也能正常保存。
@@ -16,7 +16,7 @@ IS_FROZEN = bool(getattr(sys, "frozen", False))
 
 # 打包后资源解压目录；源码运行时为当前文件所在目录
 BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-PUBLIC_DIR = os.path.join(BUNDLE_DIR, "public")
+FRONTEND_DIR = os.path.join(BUNDLE_DIR, "frontend")
 
 APP_NAME = "TiktokLiveBroadcast-PersonalizedLyricsTool"
 EDITION = "Standard"

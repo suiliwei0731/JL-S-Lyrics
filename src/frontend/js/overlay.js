@@ -1,178 +1,6 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<title>简流个性化歌词窗口</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body {
-    width: 100%; height: 100%;
-    background: transparent;          /* 真透明 */
-    overflow: hidden;
-  }
-  #stage {
-    position: absolute; inset: 0;
-    overflow: hidden;
-    /* 由控制台改写的变量 */
-    --font: "SimHei", "黑体", sans-serif;
-    --cur-color: #ffffff;
-    --cur-size: 64px;
-    --other-color: #9a9a9a;
-    --other-size: 30px;
-    --line-gap: 14px;
-    --speed: 0.45s;
-    --align: left;
-    --tri-size: 26px;
-    --pad-top: 18px;      /* 顶部固定预留的空白区 */
-    --pad-bottom: 10px;
-    text-align: var(--align);
-  }
-  #stage[data-align="center"] { text-align: center; }
-  #stage[data-align="right"]  { text-align: right; }
 
-  .list {
-    position: absolute;
-    left: 0; right: 0; top: var(--pad-top);
-    padding: 0 calc(40px + var(--fan-pad-right, 0px)) 0 calc(40px + var(--fan-pad-left, 0px));
-    transition: transform var(--speed) cubic-bezier(.22,.61,.36,1);
-    will-change: transform;
-  }
-  /* 关闭滚动动画：切行立即完成，避免单行模式残留过渡 */
-  #stage.no-scroll .list,
-  #stage.no-scroll .line { transition: none !important; }
-
-  .line {
-    margin: calc(var(--line-gap) * 0.5) 0;
-    line-height: 1.25;
-    font-weight: 400;
-    white-space: nowrap;
-    overflow: hidden;
-    /* 字号、滚动位移与扇形旋转共用同一时长和缓动，滚行才是一个整体动作 */
-    transition: font-size var(--speed) cubic-bezier(.22,.61,.36,1),
-                transform var(--speed) cubic-bezier(.22,.61,.36,1),
-                opacity var(--speed) ease,
-                color 0s;
-  }
-  /* 竖向：每句是一列，多句并排排列，不再上下堆叠 */
-  #stage[data-vertical="1"] .list {
-    display: flex;
-    flex-direction: row;
-    align-items: flex-start;
-    gap: var(--line-gap);
-  }
-  /* 右对齐：未来句排在当前句左侧，当前句始终贴着右侧对齐边 */
-  #stage[data-vertical="1"][data-align="right"] .list { flex-direction: row-reverse; }
-  #stage[data-vertical="1"] .line { flex: none; margin: 0; }
-  /* 扇形/信笺模式：行或行内分段会伸出原行框，不能再裁剪 */
-  #stage[data-mode="fan"] .line,
-  #stage[data-mode="letter"] .line { overflow: visible; }
-  /* 双行横向错位：偏移后的文字可能超出原行框，不能裁剪 */
-  #stage[data-rows="2"]:not([data-vertical="1"]) .line { overflow: visible; }
-  /* 三角相对整段文字垂直居中（折行时居中于多行中间，而不是第一行） */
-  .line .row { display: inline-flex; align-items: center; justify-content: flex-start; }
-  /* 单行最大字数：超出自动折行（仅显示层，不影响歌词时间） */
-  #stage.wrap .line { white-space: normal; overflow: visible; }
-  #stage.wrap .line .text {
-    white-space: normal;
-    word-break: break-all;
-    max-width: calc(var(--max-chars) * 1em + 2px);
-  }
-  /* 信笺：只显示当前句 */
-  #stage[data-mode="letter"] .line .text { display: block; }
-  /* 竖向：单字正立、从上到下排；左/中朝右成列，右对齐朝左成列 */
-  #stage[data-vertical="1"] .line { white-space: nowrap; }
-  #stage[data-vertical="1"] .line .text {
-    display: inline-block;
-    writing-mode: vertical-lr;
-    text-orientation: upright;
-    max-width: none;
-    max-height: calc(var(--max-chars) * 1.08em);
-    white-space: normal;
-    word-break: break-all;
-  }
-  #stage[data-vertical="1"][data-align="right"] .line .text { writing-mode: vertical-rl; }
-  /* 模糊加载：未唱到的字更大、模糊、半透明，到点恢复清晰 */
-  #stage.reveal-on .line.current .text .w { display: inline-block; }
-  #stage.reveal-on .line.current .text .w {
-    transition: opacity .18s ease, filter .18s ease,
-                transform .18s cubic-bezier(.22,1,.36,1);
-  }
-  /* 三角：内联在当前行 row 里，与文字一体对齐（左中右自动跟随 align） */
-  .line .tri {
-    display: none;
-    color: var(--cur-color);
-    font-size: var(--tri-size);
-    line-height: 1;
-    margin-right: 0.35em;
-    flex-shrink: 0;
-  }
-  .line.current .tri { display: inline-block; }
-  #stage.hide-tri .line .tri { display: none !important; }
-  .text { display: inline-block; position: relative; }
-
-  /* 当前行 */
-  .line.current {
-    font-family: var(--font);
-    font-size: var(--cur-size);
-    color: var(--cur-color);
-  }
-
-  /* 其他行 */
-  .line.other {
-    font-family: var(--font);
-    font-size: var(--other-size);
-    color: var(--other-color);
-  }
-  /* 双行：组内上一句已完成 / 下一句待加载，都用当前歌词的颜色和字号 */
-  .line.donecur,
-  .line.pendcur {
-    font-family: var(--font);
-    color: var(--cur-color);
-  }
-  .line.other.near { opacity: 0.85; }
-  .line.other.far  { opacity: 0.45; }
-  .line.other.farther { opacity: 0.2; }
-  .line.hidden { display: none; }
-  /* 超出可见行范围：保留布局占位（滚动位移不跳），但不绘制。
-     可见行数完全由「行数配置」决定，不再依赖窗口高度裁剪。
-     离场行先把透明度降到 0、动画结束后再隐藏，这样最上面一行会
-     跟着滚动一起淡出，而不是瞬间消失；入场行则从 0 淡入。 */
-  .line.off {
-    opacity: 0;
-    visibility: hidden;
-    transition: font-size var(--speed) cubic-bezier(.22,.61,.36,1),
-                transform var(--speed) cubic-bezier(.22,.61,.36,1),
-                opacity var(--speed) ease,
-                color 0s,
-                visibility 0s linear var(--speed);
-  }
-  /* 切歌/跳转时整体瞬时归位，不播放过渡 */
-  #stage.no-anim .list,
-  #stage.no-anim .line { transition: none !important; }
-
-  /* 隐藏测量盒：用真实字体/宽度量出目标行的实际高度（含折行与箭头占位），
-     避免估算折行数导致窗口偏矮、下面几行被裁掉。 */
-  .measure-box {
-    position: absolute;
-    left: 0; top: 0;
-    visibility: hidden;
-    pointer-events: none;
-    overflow: hidden;
-  }
-  .measure-box .line { transition: none !important; }
-
-</style>
-</head>
-<body>
-  <div id="stage" data-align="left">
-    <div class="list" id="list"></div>
-  </div>
-
-<script>
   const stage = document.getElementById('stage');
   const list = document.getElementById('list');
-  // 与后端 players.py 的 id / 名称保持一致
-  const PLAYER_NAMES = { kugou: '酷狗音乐', qq: 'QQ音乐' };
   let built = false;
   let lastIdx = -999;
   let lastPrev = -1;
@@ -252,14 +80,14 @@
     stage.style.setProperty('--other-size', s.other_size + 'px');
     stage.style.setProperty('--line-gap', s.line_gap + 'px');
     stage.style.setProperty('--speed', s.scroll_speed + 's');
-    stage.style.setProperty('--tri-size', (s.tri_size || 26) + 'px');
+    const triSize = Number(s.tri_size);
+    stage.style.setProperty('--tri-size', (Number.isFinite(triSize) ? triSize : 26) + 'px');
     const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
     stage.style.setProperty('--max-chars', maxChars);
     stage.classList.toggle('ktv-on', !!s.karaoke);
     stage.classList.toggle('reveal-on', !!s.karaoke_reveal);
     stage.classList.toggle('no-scroll', s.scroll_anim === false);
     stage.style.setProperty('--ktv-color', s.karaoke_color || '#ff4d4d');
-    stage.classList.toggle('wrap', maxChars > 0);
     const transparent = s.bg_mode === 'transparent';
     const bg = transparent ? 'transparent' : (s.bg_color || '#00ff00');
     document.documentElement.style.background = bg;
@@ -630,6 +458,7 @@
   const PAD_TOP = 18;         // 顶部预留空白
   const PAD_BOTTOM = 10;
   const SIZE_SLACK = 2;       // 像素余量，避免亚像素舍入裁边
+  const MAX_WIN_W = 2300;     // 浮窗宽度上限
 
   function computeWidth(s, idx, prev, next) {
     const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
@@ -653,7 +482,7 @@
       }
       if (n) {
         const gap = Math.max(0, Number(s.line_gap) || 0);
-        return Math.max(120, Math.min(2300,
+        return Math.max(120, Math.min(MAX_WIN_W,
           Math.ceil(total + gap * (n - 1) + 80 + letterPad)));
       }
       // 列表未就绪时按最长一句估算列数
@@ -662,9 +491,9 @@
         maxLen = Math.max(maxLen, (lines[i].text || '').length);
       }
       const cols = Math.max(1, Math.ceil(maxLen / maxChars));
-      return Math.max(120, Math.min(2300, Math.ceil(cols * em * 1.35 + 100 + letterPad)));
+      return Math.max(120, Math.min(MAX_WIN_W, Math.ceil(cols * em * 1.35 + 100 + letterPad)));
     }
-    return Math.max(120, Math.min(2300,
+    return Math.max(120, Math.min(MAX_WIN_W,
       Math.ceil((maxChars + 1.5) * em + 100 + fanPad + letterPad)));
   }
 
@@ -813,6 +642,120 @@
     ws[ws.length - 1].text = ws[ws.length - 1].text.replace(/\s+$/, '');
     if (ws.map(w => w.text).join('') !== ln.text) return null;
     return ws;
+  }
+
+  /* ==========================================================
+   * 单句字数：超过设定字数的歌词按「词 / 字」边界拆成多句，
+   * 拆出来的部分当作后续的新句子参与滚动、已播/预备行与逐字扫光，
+   * 而不是在当前句里折行成多行。
+   * ========================================================== */
+  function sliceByChars(text, maxChars) {
+    const chunks = [];
+    let pos = 0;
+    while (pos < text.length) {
+      let take = Math.min(maxChars, text.length - pos);
+      if (pos + take < text.length) {
+        // 尽量在空格处断开，避免把英文单词劈成两半
+        const seg = text.slice(pos, pos + take);
+        const sp = seg.lastIndexOf(' ');
+        if (sp > 0) take = sp + 1;
+      }
+      const piece = text.slice(pos, pos + take);
+      pos += take;
+      if (piece.trim()) chunks.push({ text: piece });
+    }
+    return chunks;
+  }
+
+  function sliceByWords(ws, maxChars) {
+    const chunks = [];
+    let cur = { text: '', words: [] };
+    const flush = () => {
+      if (cur.text) chunks.push(cur);
+      cur = { text: '', words: [] };
+    };
+    ws.forEach((w) => {
+      const text = String(w.text || '');
+      const wStart = Number(w.start_ms);
+      const wEnd = Number(w.end_ms);
+      const len = Math.max(1, text.length);
+      let pos = 0;
+      while (pos < text.length) {
+        if (cur.text.length >= maxChars) { flush(); continue; }
+        const piece = text.slice(pos, pos + maxChars - cur.text.length);
+        // 一个词被拆到两句时，按字符占比插值时间
+        const from = pos / len;
+        const to = (pos + piece.length) / len;
+        cur.words.push({
+          text: piece,
+          start_ms: Math.round(wStart + (wEnd - wStart) * from),
+          end_ms: Math.round(wStart + (wEnd - wStart) * to),
+        });
+        cur.text += piece;
+        pos += piece.length;
+      }
+    });
+    flush();
+    return chunks;
+  }
+
+  // 按字符占比把整句时长分给各段（无逐字时间戳或时间戳不可用时的兜底）
+  function retimeChunks(chunks, start, end) {
+    const total = chunks.reduce((n, c) => n + c.text.length, 0) || 1;
+    const span = Math.max(1, end - start);
+    let acc = 0;
+    chunks.forEach((c) => {
+      const a = acc / total;
+      acc += c.text.length;
+      const b = acc / total;
+      c.start_ms = Math.round(start + span * a);
+      c.end_ms = Math.round(start + span * b);
+    });
+  }
+
+  function chunkTimesValid(chunks) {
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      if (!Number.isFinite(c.start_ms) || !Number.isFinite(c.end_ms)) return false;
+      if (c.end_ms < c.start_ms) return false;
+      if (i && c.start_ms < chunks[i - 1].start_ms) return false;
+    }
+    return true;
+  }
+
+  function expandLines(lines, maxChars) {
+    if (!(maxChars > 0) || !lines || !lines.length) return lines || [];
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      const text = String(ln.text == null ? '' : ln.text);
+      if (text.length <= maxChars) { out.push(ln); continue; }
+      const start = Number(ln.start_ms) || 0;
+      let end = Number(ln.end_ms);
+      const nextStart = (i + 1 < lines.length) ? Number(lines[i + 1].start_ms) : NaN;
+      if (!Number.isFinite(end) || end <= start) {
+        end = (Number.isFinite(nextStart) && nextStart > start)
+          ? nextStart : start + Math.max(1200, text.length * 240);
+      }
+      const ws = normalizeWordList(ln);
+      const chunks = ws ? sliceByWords(ws, maxChars) : sliceByChars(text, maxChars);
+      if (!chunks.length) { out.push(ln); continue; }
+      if (ws) {
+        chunks.forEach((c) => {
+          c.start_ms = c.words[0].start_ms;
+          c.end_ms = c.words[c.words.length - 1].end_ms;
+        });
+      }
+      if (!chunkTimesValid(chunks)) retimeChunks(chunks, start, end);
+      chunks.forEach((c, k) => {
+        const item = { text: c.text, start_ms: c.start_ms, end_ms: c.end_ms };
+        if (c.words && c.words.length) item.words = c.words;
+        // 最后一段收口到原行结束，避免行尾出现空窗
+        if (k === chunks.length - 1 && end > item.end_ms) item.end_ms = end;
+        out.push(item);
+      });
+    }
+    return out;
   }
 
   let ktvIdx = -1;
@@ -1074,9 +1017,26 @@
             s.letter_offset].join('|');
   }
 
+  let expandKey = '';
+  let expandOut = null;
+  function expandedLines(s, maxChars) {
+    const raw = s.lines || [];
+    const key = maxChars + '|' + linesSig(raw);
+    if (key === expandKey) return expandOut;
+    expandKey = key;
+    expandOut = expandLines(raw, maxChars);
+    return expandOut;
+  }
+
   function render(s) {
     stateCache = s;
     applyVars(s);
+    // 单句字数：先按字数把长句拆成多句，后面所有逻辑都按拆分后的句子走
+    const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
+    // 字号很大时单句会顶到浮窗宽度上限被裁掉，按可用宽度再收一层
+    const em = Number(s.cur_size) || 64;
+    const fitChars = Math.max(4, Math.floor((MAX_WIN_W - 100) / em - 1.5));
+    s.lines = expandedLines(s, Math.min(maxChars, fitChars));
     syncKaraokeLoop(s);
     syncRevealLoop(s);
     const sig = linesSig(s.lines || []);
@@ -1155,6 +1115,16 @@
   }
   setInterval(loop, 100);
   loop();
+
+  // 移动模式下整窗可拖：走 Python 侧跟随鼠标，避免 pywebview JS 拖拽的坐标问题
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    try {
+      pywebview.api.begin_drag();
+    } catch (err) {
+    }
+  });
+
   let lastResizeFix = 0;
   let lastWinW = window.innerWidth;
   window.addEventListener('resize', () => {
@@ -1174,6 +1144,3 @@
     fitSig = '';
     fitSize(stateCache, lastIdx, Math.max(0, lastPrev), Math.max(0, lastNext));
   });
-</script>
-</body>
-</html>
