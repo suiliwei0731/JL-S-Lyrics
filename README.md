@@ -93,7 +93,7 @@ python src\app.py
 - 部分酷狗版本或窗口状态下，UIAutomation 读取进度可能延迟或失败；请保持酷狗主窗口不要最小化到托盘。
 - QQ 音乐的进度依赖系统媒体会话（GSMTC），个别版本可能需要保持主窗口运行。
 - 控制台默认尺寸为 825×608，窗口固定不缩放；当前布局不适用的设置项会置灰并标注「不适用」。
-- 网易云音乐暂不支持：客户端不提供 SMTC 时间轴，UIA 只有进度条几何，本地数据与调试通道均无实时进度（详见 `docs/` 与 `tools/` 下的排查工具）。
+- 网易云音乐暂不支持：客户端不提供 SMTC 时间轴，UIA 只有进度条几何，本地数据与调试通道均无实时进度（结论见 CHANGELOG 的 v1.0.0 记录）。
 - 1.0.0 起保持酷狗 / QQ 音乐的采集方式与配置项兼容，后续以修复与体验优化为主。
 
 ---
@@ -171,7 +171,6 @@ python src\app.py
 │  └─ frontend/                # HTML、CSS、JavaScript 与品牌图标
 ├─ build/                      # PyInstaller spec、NSIS 脚本、图标、打包脚本
 ├─ docs/                       # 架构、开发约定与回归检查清单
-├─ tools/                      # 只读诊断探针（网易云播放进度可行性取证）
 ├─ .github/workflows/          # CI：ruff、pytest、JS 语法检查
 ├─ dist/                       # PyInstaller 产物（自动生成，已 gitignore）
 ├─ release/                    # NSIS 安装包（自动生成，已 gitignore）
