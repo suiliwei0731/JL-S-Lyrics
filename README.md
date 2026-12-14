@@ -54,9 +54,6 @@
 | --- | --- | --- | --- |
 | 酷狗音乐 | 窗口标题 | UIA 滑块，10ms | 推荐；主窗口不要最小化到托盘 |
 | QQ 音乐 | GSMTC | GSMTC timeline | 个别版本需保持主窗口运行 |
-| 网易云音乐 | GSMTC | 不可用 | 已完整排查，暂不支持（见下方说明） |
-
-> 网易云音乐客户端不提供 SMTC 时间轴，UIA 只能读到进度条几何，本地数据库与调试通道都没有实时进度；在不注入、不读取进程内存的前提下无法获取播放位置，因此暂不支持。
 
 ## 安装
 
@@ -138,7 +135,7 @@ python src\app.py
 powershell -ExecutionPolicy Bypass -File build\build.ps1
 ```
 
-打包产物在 `release\`：主程序 `JL-S-PLT-Setup-<版本>.exe`，运行库 `JL-S-PLT-Runtime-Setup.exe`（依赖不变，已存在时自动跳过）。版本号只在 `src/_version.py` 修改，发布时打 `v<version>` 标签并更新 `CHANGELOG.md`。
+打包产物在 `release\`：主程序 `JL-S-PLT-Setup-<版本>.exe`，运行库 `JL-S-PLT-Runtime-Setup.exe`（依赖不变，已存在时自动跳过）。首次构建会下载一次 WebView2 安装包并缓存到 `build\webview2\`，之后不再联网；只想打主程序包可加 `-SkipRuntime`。版本号只在 `src/_version.py` 修改，发布时打 `v<version>` 标签并更新 `CHANGELOG.md`。
 
 ## 反馈
 

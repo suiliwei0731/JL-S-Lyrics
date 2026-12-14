@@ -17,6 +17,7 @@ src/cache/
 dist/
 build/pyinstaller/
 build/webview2/
+build/version_info.txt
 release/
 
 # 工具缓存
