@@ -6,7 +6,8 @@
 #   release\JL-S-PLT-Runtime-Setup.exe       （WebView2 依赖，已存在则跳过）
 param(
   [switch]$SkipWebView2Download,
-  [switch]$RebuildRuntime
+  [switch]$RebuildRuntime,
+  [switch]$SkipRuntime
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -21,6 +22,30 @@ $build = Join-Path $root 'build'
 $dist = Join-Path $root 'dist'
 $release = Join-Path $root 'release'
 $work = Join-Path $build 'pyinstaller\work'
+
+# 生成 Windows 文件版本资源，让 exe 属性显示版本号（由 app.spec 引用）
+$verParts = $appVersion.Split('.')
+while ($verParts.Count -lt 3) { $verParts += '0' }
+$verTuple = "($($verParts[0]),$($verParts[1]),$($verParts[2]),0)"
+$versionInfo = Join-Path $build 'version_info.txt'
+$viText = @"
+VSVersionInfo(
+  ffi=FixedFileInfo(filevers=$verTuple, prodvers=$verTuple, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0,0)),
+  kids=[StringFileInfo([StringTable('080404b0', [
+    StringStruct('CompanyName','简流'),
+    StringStruct('FileDescription','简流歌词工具（正式版）'),
+    StringStruct('FileVersion','$appVersion'),
+    StringStruct('InternalName','JL-S-Lyrics'),
+    StringStruct('LegalCopyright','MIT License'),
+    StringStruct('OriginalFilename','简流个性化歌词控制台.exe'),
+    StringStruct('ProductName','简流歌词工具（正式版）'),
+    StringStruct('ProductVersion','$appVersion')])]),
+    VarFileInfo([VarStruct('Translation',[2052,1200])])
+  ]
+)
+"@
+# 无 BOM 写入，PyInstaller 直接 eval 该文件，带 BOM 会解析失败
+[System.IO.File]::WriteAllText($versionInfo, $viText, (New-Object System.Text.UTF8Encoding($false)))
 
 # 查找离线 NSIS：环境变量 > 系统安装 > electron-builder 缓存
 $nsis = $env:NSIS_EXE
@@ -44,15 +69,24 @@ New-Item -ItemType Directory -Force $release | Out-Null
 
 # 1) WebView2 运行库安装包（依赖不变，产物复用，不随版本重复打包）
 $runtimeExe = Join-Path $release "$packageBase-Runtime-Setup.exe"
-if ((Test-Path $runtimeExe) -and -not $RebuildRuntime) {
+if ($SkipRuntime -and -not $RebuildRuntime) {
+  Write-Host '按 -SkipRuntime 跳过运行库安装包'
+} elseif ((Test-Path $runtimeExe) -and -not $RebuildRuntime) {
   Write-Host "运行库安装包已存在，跳过：$runtimeExe（需要重建请加 -RebuildRuntime）"
 } else {
   $wv = Join-Path $build 'webview2\MicrosoftEdgeWebView2Setup.exe'
   if (-not (Test-Path $wv)) {
     if ($SkipWebView2Download) { throw "缺少 $wv，且指定了 -SkipWebView2Download" }
-    Write-Host '下载 WebView2 离线安装包...'
+    Write-Host '下载 WebView2 离线安装包（约 200MB，只需下载一次）...'
     New-Item -ItemType Directory -Force (Split-Path $wv) | Out-Null
-    Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124701' -OutFile $wv -UseBasicParsing
+    try {
+      Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124701' -OutFile $wv -UseBasicParsing -TimeoutSec 900
+    } catch {
+      Remove-Item $wv -Force -ErrorAction SilentlyContinue
+      throw "下载 WebView2 安装包失败：$($_.Exception.Message)。可手动下载 MicrosoftEdgeWebView2Setup.exe 放到 $wv，或加 -SkipRuntime 只打主程序包"
+    }
+  } else {
+    Write-Host "使用已缓存的 WebView2 安装包：$wv"
   }
   & $nsis (Join-Path $build 'runtime.nsi')
   if ($LASTEXITCODE -ne 0) { throw 'NSIS 生成运行库安装包失败' }

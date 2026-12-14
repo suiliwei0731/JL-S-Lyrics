@@ -39,6 +39,8 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
+_ver_file = os.path.join(SPECPATH, "version_info.txt")
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -56,6 +58,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=os.path.join(SPECPATH, "icon.ico"),
+    version=_ver_file if os.path.exists(_ver_file) else None,
 )
 coll = COLLECT(
     exe,

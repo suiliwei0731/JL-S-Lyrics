@@ -16,6 +16,14 @@ Unicode true
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiktokLiveBroadcast-PersonalizedLyricsTool"
 !define WEBVIEW2_ID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
+; 安装包自身的文件版本信息（右键属性可见）
+VIProductVersion "${APP_VERSION}.0"
+VIAddVersionKey "ProductName" "${APP_NAME}"
+VIAddVersionKey "FileDescription" "${APP_NAME}安装程序"
+VIAddVersionKey "FileVersion" "${APP_VERSION}"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey "LegalCopyright" "MIT License"
+
 Name "${APP_NAME}"
 OutFile "..\release\${PACKAGE_BASE}-Setup-${APP_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\TiktokLiveBroadcast-PersonalizedLyricsTool"
