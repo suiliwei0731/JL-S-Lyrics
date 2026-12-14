@@ -154,37 +154,6 @@ python src\app.py
 
 ---
 
-## 目录结构
-
-```text
-.
-├─ src/                        # 正式版源码
-│  ├─ app.py                   # 控制台、浮窗、采集进程入口
-│  ├─ app_paths.py             # 资源与用户数据路径
-│  ├─ _version.py              # 版本号单一来源
-│  ├─ qrc_decoder.py           # QQ 音乐本地 QRC 歌词解码（QMC 异或 + DES + zlib）
-│  ├─ core/                    # 配置、文件 IPC、日志
-│  ├─ player/                  # 播放状态采集与采集进程
-│  ├─ players.py               # 播放器注册表（酷狗 / QQ 音乐）
-│  ├─ lyrics/                  # 歌词解析、来源与缓存
-│  ├─ ui/                      # 控制台/浮窗 API、取色与窗口辅助
-│  └─ frontend/                # HTML、CSS、JavaScript 与品牌图标
-├─ build/                      # PyInstaller spec、NSIS 脚本、图标、打包脚本
-├─ docs/                       # 架构、开发约定与回归检查清单
-├─ .github/workflows/          # CI：ruff、pytest、JS 语法检查
-├─ dist/                       # PyInstaller 产物（自动生成，已 gitignore）
-├─ release/                    # NSIS 安装包（自动生成，已 gitignore）
-├─ tests/                      # 核心纯逻辑回归测试
-├─ assets/                     # 品牌图标与界面截图
-├─ release-notes/              # 发布说明
-├─ requirements.txt
-├─ CHANGELOG.md
-├─ LICENSE
-└─ README.md
-```
-
----
-
 ## 打包安装包
 
 ```powershell
