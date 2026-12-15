@@ -1104,6 +1104,9 @@
   let revealSpans = [];
   let revealFrame = 0;
   let revealMasked = false;
+  // 未唱到的字统一放大到该倍数；唱到时缩回 1 倍，「从大缩小」才看得出来
+  // （若按距离分级，即将唱的字只大一点点，唱到时几乎看不出缩小）
+  const REVEAL_SCALE = 1.6;
 
   function clearRevealLine(lineEl) {
     if (!lineEl) return;
@@ -1123,7 +1126,7 @@
     lineEl.querySelectorAll('.text .w').forEach(w => {
       w.style.opacity = '0';
       w.style.filter = 'blur(' + Math.round(0.26 * em) + 'px)';
-      w.style.transform = 'scale(1.22)';
+      w.style.transform = 'scale(' + REVEAL_SCALE + ')';
       w._rvState = 4;
     });
   }
@@ -1134,11 +1137,16 @@
     if (idx < 0 || idx >= children.length) return;
     const textEl = children[idx].querySelector('.text');
     if (!textEl) return;
+    let switched = false;
     if (revealIdx !== idx) {
       if (revealIdx >= 0) clearRevealLine(children[revealIdx]);
       revealIdx = idx;
       revealSpans = Array.from(textEl.querySelectorAll('.w'));
       revealSpans.forEach(sp => { sp._rvState = -1; });
+      // 切到新的一句时，初始模糊态必须瞬时落地：此时 .current 上的过渡刚生效，
+      // 若照常设置样式，整句会先清晰显示一帧再慢慢糊掉（闪一下完整句子）。
+      revealSpans.forEach(sp => { sp.style.transition = 'none'; });
+      switched = true;
     }
     const em = Number(s.cur_size) || 64;
     // 已唱字数，用来计算每个字距离当前演唱位置有几个字
@@ -1154,23 +1162,32 @@
       acc += len;
       const off = startChar - sung;         // 0 = 即将唱的第一个字
       const lv = off < 0 ? 0 : Math.min(4, off + 1);
-      if (sp._rvState === lv) return;
+      const prevLv = sp._rvState;
+      if (prevLv === lv) return;
       sp._rvState = lv;
       if (lv === 0) {
         sp.style.opacity = '';
         sp.style.filter = '';
         sp.style.transform = '';
       } else {
-        // 1~3 级逐级更模糊、更透明、更大；第 4 级完全不可见
-        const cfg = lv === 1 ? [0.62, 0.09, 1.06]
-          : lv === 2 ? [0.38, 0.15, 1.12]
-          : lv === 3 ? [0.18, 0.22, 1.18]
-          : [0, 0.26, 1.22];
+        // 未唱到的字：统一放大到 REVEAL_SCALE，并按距离逐级变透明变糊；
+        // 唱到后由 CSS 过渡缩回 1 倍并变清晰（对焦感，不作回弹）。
+        // 预览确认值：放大 1.6x、未唱不透明 45%、聚焦时长 400ms（见 overlay.css）。
+        const cfg = lv === 1 ? [0.28, 0.09]
+          : lv === 2 ? [0.17, 0.15]
+          : lv === 3 ? [0.08, 0.22]
+          : [0, 0.26];
         sp.style.opacity = String(cfg[0]);
         sp.style.filter = 'blur(' + Math.round(cfg[1] * em) + 'px)';
-        sp.style.transform = 'scale(' + cfg[2] + ')';
+        sp.style.transform = 'scale(' + REVEAL_SCALE + ')';
       }
     });
+    if (switched) {
+      // 强制回流，让「无过渡」的初始模糊态先提交，再恢复过渡；
+      // 之后某个字唱到时的清晰化才会走 400ms 对焦动画。
+      void textEl.offsetWidth;
+      revealSpans.forEach(sp => { sp.style.transition = ''; });
+    }
   }
 
   function tickReveal() {
@@ -1198,12 +1215,22 @@
     if (!revealFrame) revealFrame = requestAnimationFrame(tickReveal);
   }
 
+  // 播放中的位置只进不退：酷狗进度条本身是约 1 秒粒度的阶梯刷新，快照又按 ts
+  // 外推，两次快照的「位置增量」常小于「时间增量」，直接采用会让歌词/逐字回跳百来毫秒。
+  // 小幅回退一律吞掉；拖动进度与切歌都是大幅跳变，仍照常跟随。
+  let liveLast = 0;
+  let liveKey = '';
   function livePos(s) {
+    const key = (s.title || '') + '|' + (s.artist || '');
+    if (key !== liveKey) { liveKey = key; liveLast = 0; }
     let p = s.position_ms || 0;
     if (s.playing && s.ts) {
       const lag = Date.now() / 1000 - s.ts;
       if (lag > 0 && lag < 2) p += lag * 1000;
     }
+    // 钳制不含 offset 的原始位置，用户调歌词偏移时不受影响
+    if (s.playing && p < liveLast && liveLast - p < 600) p = liveLast;
+    if (p > liveLast) liveLast = p;
     return Math.max(0, p + (s.offset_ms || 0));
   }
 

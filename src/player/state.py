@@ -145,6 +145,7 @@ class PlayerState:
     POLL_INTERVAL = 0.5  # 秒
     GSMTC_TIMEOUT = 1.5  # GSMTC 兜底读取最长等待，避免拖住切歌更新
     EXTRAPOLATE_MAX = 2.0  # 采样中断时最多外推的秒数
+    BACKSTEP_MAX = 0.6  # 播放中允许吞掉的位置回退上限（超过视为拖动 / 切歌）
 
     def __init__(self, player_id="kugou"):
         self.player_id = player_id
@@ -162,6 +163,7 @@ class PlayerState:
         # UIA 原始采样（用于插值）
         self._uia_pos_s = 0
         self._uia_read_time = 0.0
+        self._last_pos_s = 0.0  # 上次写出的位置，用于播放中「只进不退」
         self._last_title = ""
         self._last_artist = ""
         self._last_key = ""
@@ -169,6 +171,10 @@ class PlayerState:
         self._stop = False
         self._thread = None
         self._win = None  # 命中后的播放器窗口缓存，避免每次 tick 全量枚举
+        # 进度滑块 / 播放按钮句柄缓存：跨进程枚举整棵 UIA 树单次约 3s，
+        # 而控件本身跨歌曲稳定复用，只需在失效时重查，否则每拍都会被拖住。
+        self._slider = None
+        self._btn = None
         self._restore_last_state()
 
     def _restore_last_state(self):
@@ -202,6 +208,7 @@ class PlayerState:
                 self.duration_s = dur
                 self._uia_pos_s = pos
                 self._uia_read_time = time.monotonic()
+                self._last_pos_s = pos
                 self.lines = snap.get("lines") or []
                 if self.lines:
                     self.lyric_status = "ok"
@@ -240,6 +247,16 @@ class PlayerState:
             # 位置不超过歌曲时长
             if self.duration_s > 0:
                 interp = min(interp, self.duration_s)
+            # 播放中位置只进不退：酷狗进度条约 1 秒才更新一格，而插值锚点每次采样
+            # 都会刷新读取时刻，锚点未动就只加时间差；两拍之间锚点没跳而读取时刻前进，
+            # 算出的位置会比上一拍更低，控制台与浮窗都跟着闪。
+            # 小幅回退直接吞掉；回退超过 BACKSTEP_MAX 视为拖动 / 切歌，照常跟随。
+            if self.playing:
+                if 0 < self._last_pos_s - interp <= self.BACKSTEP_MAX:
+                    interp = self._last_pos_s
+                self._last_pos_s = interp
+            else:
+                self._last_pos_s = interp
             return {
                 "player": self.player_id,
                 "title": self.title,
@@ -297,6 +314,10 @@ class PlayerState:
                     continue
         except Exception:
             pass
+        # 换了窗口（播放器重启 / 主界面重建）就得丢掉旧子控件句柄
+        if best is not self._win:
+            self._slider = None
+            self._btn = None
         self._win = best
         return best
 
@@ -406,8 +427,13 @@ class PlayerState:
             w_title, w_artist = _parse_window_track(_get_window_text(win), self.player)
         if win and self.player["progress"] == "uia":
             try:
-                slider = _bfs_find(win, lambda c: c.ControlTypeName == "SliderControl"
-                                   and c.Name == "进度")
+                # 滑块与按钮跨歌曲复用，缓存句柄后就只做一次属性读取（约毫秒），
+                # 不再每拍重新枚举整棵树（酷狗窗口约 3000 个节点，单次约 3s）。
+                slider = self._slider
+                if slider is None:
+                    slider = _bfs_find(win, lambda c: c.ControlTypeName == "SliderControl"
+                                       and c.Name == "进度")
+                    self._slider = slider
                 if slider:
                     try:
                         rv = slider.GetRangeValuePattern()
@@ -416,7 +442,7 @@ class PlayerState:
                             if rv.Maximum and rv.Maximum > 0:
                                 u_dur_ms = int(round(rv.Maximum * 10))
                     except Exception:
-                        pass
+                        self._slider = None  # 句柄失效，下一拍重查
                 # 进度条不可用时退回整秒文本
                 if u_pos_ms is None:
                     tc = _bfs_find(win, lambda c: c.ControlTypeName == "TextControl"
@@ -426,10 +452,16 @@ class PlayerState:
                         if m:
                             u_pos_ms = (int(m.group(1)) * 60 + int(m.group(2))) * 1000
                             u_dur_ms = (int(m.group(3)) * 60 + int(m.group(4))) * 1000
-                btn = _bfs_find(win, lambda c: c.ControlTypeName == "ButtonControl"
-                                and c.Name in ("播放", "暂停"))
+                btn = self._btn
+                if btn is None:
+                    btn = _bfs_find(win, lambda c: c.ControlTypeName == "ButtonControl"
+                                    and c.Name in ("播放", "暂停"))
+                    self._btn = btn
                 if btn:
-                    u_playing = (btn.Name == "暂停")
+                    try:
+                        u_playing = (btn.Name == "暂停")
+                    except Exception:
+                        self._btn = None  # 句柄失效，下一拍重查
             except Exception:
                 pass
 
@@ -470,8 +502,15 @@ class PlayerState:
             if dur_ms:
                 self.duration_s = dur_ms / 1000.0
             if pos_ms is not None:
-                self._uia_pos_s = pos_ms / 1000.0
-                self._uia_read_time = time.monotonic()
+                new_pos = pos_ms / 1000.0
+                # 位置真正变化时才刷新外推原点：酷狗进度条约 1 秒才跳一格，若每拍都
+                # 刷新原点，两拍之间就会「锚点不动、只加时间差」，写出的位置忽高忽低
+                # （控制台与浮窗都闪）。暂停时位置不变，但恢复播放要从当前时刻重新起算，
+                # 故非播放态每拍都刷新。
+                if (not playing or not self._uia_read_time
+                        or abs(new_pos - self._uia_pos_s) > 0.001):
+                    self._uia_read_time = time.monotonic()
+                self._uia_pos_s = new_pos
             self.playing = playing
 
             # 歌曲身份：歌名 + 歌手 + 专辑 + 曲目号；同名歌曲（专辑版 / Live 版）
@@ -490,6 +529,7 @@ class PlayerState:
             if self.title and self._last_key and not same_track:
                 self._uia_pos_s = 0.0
                 self._uia_read_time = time.monotonic()
+                self._last_pos_s = 0.0
                 self.lines = []
                 self.lyric_status = "searching"
 
