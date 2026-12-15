@@ -661,6 +661,7 @@ function syncUI(s) {
   setPressed('nextSeg', 'next', s.next_rows);
   setPressed('bgSeg', 'bg', s.bg_mode || 'green');
   setPressed('ctSeg', 'ct', s.click_through ? '1' : '0');
+  setSwitch('topmostSwitch', s.topmost);
   setPressed('dirSeg', 'dir', s.vertical ? 'v' : 'h');
   setSwitch('ktvSwitch', s.karaoke);
   setSwitch('ktvRevealSwitch', s.karaoke_reveal);
@@ -793,6 +794,10 @@ bindSeg('bgSeg', 'bg', v => {
 bindSeg('ctSeg', 'ct', v => {
   S.click_through = v === '1';
   call('set_click_through', v === '1');
+});
+bindSwitch('topmostSwitch', on => {
+  S.topmost = on;
+  call('set_topmost', on);
 });
 
 bindSwitch('ktvSwitch', on => {

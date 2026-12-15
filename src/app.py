@@ -93,9 +93,11 @@ def run_overlay(parent_pid=None):
 
     saved = ipc.read_json(CONFIG_PATH)
     click_through = bool((saved or {}).get("click_through", DEFAULTS.get("click_through")))
+    topmost = bool((saved or {}).get("topmost", DEFAULTS.get("topmost")))
 
     api = OverlayApi()
     api._ct_applied = click_through
+    api._tm_applied = topmost
     url = Path(os.path.join(FRONTEND_DIR, "overlay.html")).as_uri()
 
     win = webview.create_window(
@@ -110,9 +112,9 @@ def run_overlay(parent_pid=None):
         # 拖动交给 begin_drag（Python 侧跟随鼠标）：pywebview 自带 JS 拖拽
         # 在缩放屏上会传入空坐标，导致 SetWindowPos 报错且窗口不动
         easy_drag=False,
-        # 不置顶：允许被其他窗口遮挡，避免挡住主播的其他软件操作
+        # 默认不置顶：允许被其他窗口遮挡，避免挡住主播的其他软件操作
         resizable=False,
-        on_top=False,
+        on_top=topmost,
         js_api=api,
     )
     api._window = win
