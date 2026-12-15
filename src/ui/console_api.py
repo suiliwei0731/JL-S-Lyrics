@@ -219,6 +219,9 @@ class Api:
     def set_click_through(self, on):
         return self._set_clamped("click_through", on)
 
+    def set_topmost(self, on):
+        return self._set_clamped("topmost", on)
+
     def set_karaoke(self, on):
         self._set_clamped("karaoke", on)
         if on:

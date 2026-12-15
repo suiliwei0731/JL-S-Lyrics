@@ -110,6 +110,30 @@ def drag_window_loop(hwnd):
         pass
 
 
+def set_window_topmost(win, on):
+    """切换浮窗置顶：只改 Z 序，不动位置与尺寸，也不抢焦点。
+
+    用 Win32 而不是 WinForms 的 TopMost 属性：属性 setter 会顺带激活窗口，
+    在控制台点一下开关不该把焦点跳到浮窗上。
+    """
+    if win is None or getattr(win, "native", None) is None:
+        return
+    try:
+        user32 = ctypes.windll.user32
+        user32.SetWindowPos.argtypes = [
+            wintypes.HWND, wintypes.HWND,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            wintypes.UINT,
+        ]
+        user32.SetWindowPos.restype = wintypes.BOOL
+        hwnd = win.native.Handle.ToInt64()
+        insert_after = wintypes.HWND(-1 if on else -2)  # HWND_TOPMOST / HWND_NOTOPMOST
+        # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+        user32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+    except Exception:
+        pass
+
+
 # ========= 无边框浮窗：透明 + 鼠标模式 =========
 # pywebview 的 transparent=True 只把 WebView2 背景设为透明，
 # WinForms 窗体自身的 BackColor 仍是默认的「控件灰」，透明区域就透出灰色。

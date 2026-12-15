@@ -8,7 +8,12 @@ from app_paths import STATE_PATH
 
 from core import config, ipc
 from core.config import DEFAULTS
-from ui.window import _apply_overlay_mode, drag_window_loop, window_handle
+from ui.window import (
+    _apply_overlay_mode,
+    drag_window_loop,
+    set_window_topmost,
+    window_handle,
+)
 from _version import VERSION
 
 
@@ -18,6 +23,7 @@ class OverlayApi:
         self._last_w = 900  # 未指定宽度时沿用上次宽度（窗口不可手动缩放）
         self._last_h = 300
         self._ct_applied = None  # 当前已应用的鼠标模式（None=尚未确定）
+        self._tm_applied = None  # 当前已应用的置顶状态（None=尚未确定）
         self._dragging = False
         self._cfg = dict(DEFAULTS)  # 缓存最后一次成功读取的配置
         self._state = {}  # 缓存最后一次成功读取的播放状态
@@ -61,6 +67,16 @@ class OverlayApi:
                 self._switch_mode(ct)
         except Exception:
             pass
+        # 置顶开关同理：只改 Z 序，不影响位置与尺寸
+        try:
+            tm = bool(out.get("topmost"))
+            if self._tm_applied is None:
+                self._tm_applied = tm
+            elif tm != self._tm_applied:
+                self._tm_applied = tm
+                self._switch_topmost(tm)
+        except Exception:
+            pass
         out["overlay_open"] = True
         out["version"] = VERSION
         return json.dumps(out, ensure_ascii=False)
@@ -75,6 +91,16 @@ class OverlayApi:
         except Exception:
             pass
 
+    def _switch_topmost(self, on):
+        try:
+            from System import Action
+
+            self._window.native.BeginInvoke(
+                Action(lambda: set_window_topmost(self._window, on))
+            )
+        except Exception:
+            pass
+
     def _do_switch_mode(self, click_through):
         try:
             _apply_overlay_mode(self._window, click_through)
@@ -83,6 +109,9 @@ class OverlayApi:
             # 重建句柄后尺寸可能回到默认值，恢复成歌词页算好的大小，
             # 否则窗口会变矮、下面几行歌词被裁掉
             self._apply_overlay_size()
+            # 句柄重建会丢掉运行时加的 WS_EX_TOPMOST，置顶状态在这里补回来
+            if self._tm_applied:
+                set_window_topmost(self._window, True)
         except Exception:
             import sys as _sys
             import traceback
