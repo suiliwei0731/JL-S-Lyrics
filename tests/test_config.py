@@ -174,11 +174,11 @@ def test_migration_font_family_present_not_overridden():
     assert cfg["font_family"] == "NewFont"
 
 
-def test_migration_max_chars_clamped():
-    cfg, _ = _run_migrations({"max_chars": 100})
-    assert cfg["max_chars"] == 24
-    cfg, _ = _run_migrations({"max_chars": 2})
-    assert cfg["max_chars"] == 6
+@pytest.mark.parametrize(("value", "expected"), [(2, 6), (24, 24), (49, 49), (50, 50), (51, 50)])
+def test_max_chars_setting_and_reload(value, expected):
+    assert config.clamp("max_chars", value) == expected
+    cfg, _ = _run_migrations({"max_chars": value})
+    assert cfg["max_chars"] == expected
 
 
 def test_migration_max_chars_invalid_falls_back():

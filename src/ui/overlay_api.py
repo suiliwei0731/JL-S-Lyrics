@@ -82,14 +82,14 @@ class OverlayApi:
             self._window.native.Show()
             # 重建句柄后尺寸可能回到默认值，恢复成歌词页算好的大小，
             # 否则窗口会变矮、下面几行歌词被裁掉
-            self._window.resize(self._last_w, self._last_h)
+            self._apply_overlay_size()
         except Exception:
             import sys as _sys
             import traceback
 
             traceback.print_exc(file=_sys.stderr)
 
-    def set_overlay_size(self, w, h, vertical_anchor="center", horizontal_anchor="left"):
+    def set_overlay_size(self, w, h, keep_right=False):
         try:
             h = max(50, min(1200, int(round(float(h)))))
             if w:
@@ -97,30 +97,26 @@ class OverlayApi:
             self._last_h = h
             if self._window is None:
                 return "ok"
-            self._apply_overlay_size(h, vertical_anchor, horizontal_anchor)
+            self._apply_overlay_size(keep_right)
         except Exception:
             pass
         return "ok"
 
-    def _apply_overlay_size(self, h, vertical_anchor, horizontal_anchor):
-        """调整尺寸时保留当前布局的对齐边，横排默认保持垂直中心。"""
+    def _apply_overlay_size(self, keep_right=False):
+        """横排右对齐改宽时保留右边，其余缩放保留左上角，不拉回工作区。"""
         win = self._window
         form = win.native
         if form is None:
             return
-        import clr  # noqa: F401  (确保 .NET 运行时已加载)
-        import System.Windows.Forms as WinForms
-
         scale = form._scale or 1
         width = int(round(self._last_w * scale))
-        height = int(round(h * scale))
-        dx, dy = width - form.Width, height - form.Height
-        left = form.Left - {"right": dx, "center": dx // 2}.get(horizontal_anchor, 0)
-        top = form.Top - {"bottom": dy, "center": dy // 2}.get(vertical_anchor, 0)
-        area = WinForms.Screen.FromHandle(form.Handle).WorkingArea
-        left = max(area.Left, min(left, area.Right - width))
-        top = max(area.Top, min(top, area.Bottom - height))
-        # SWP_NOZORDER 保持层级、SWP_NOACTIVATE 不抢焦点：更新尺寸时不打扰其他窗口
+        height = int(round(self._last_h * scale))
+        if keep_right and width != form.Width:
+            ctypes.windll.user32.SetWindowPos(
+                form.Handle.ToInt64(), None, form.Right - width, form.Top, width, height, 0x0014
+            )
+            return
+        # SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
         ctypes.windll.user32.SetWindowPos(
-            form.Handle.ToInt32(), None, left, top, width, height, 0x0014
+            form.Handle.ToInt64(), None, 0, 0, width, height, 0x0016
         )

@@ -4,7 +4,7 @@
 
 读取酷狗音乐 / QQ 音乐的当前歌曲与播放进度，把歌词以「当前句放大高亮、上下句预告」的形式显示在独立浮窗中，供抖音直播伴侣窗口捕获。支持逐字 KTV 扫光、扇形与信笺布局、绿幕 / 真透明背景。
 
-![版本](https://img.shields.io/badge/version-1.0.1-blue)
+![版本](https://img.shields.io/badge/version-1.0.2-blue)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -24,7 +24,7 @@
 
 - 当前句放大高亮，上下句预告，已播 / 预备行数各 0–3 行可调；
 - 当前行与上下行字号独立设置，调整当前行不会影响上下行；
-- 单句字数 6–24 字，超出部分自动拆成下一句（只影响显示，不改变时间轴）；
+- 单句字数可设为 6–50 字，超出设定或排版空间不足时自动拆句（只影响显示，不改变时间轴）；
 - 布局由一个下拉统一选择：平行 / 扇形 / 信笺 × 单行 / 双行 × 左 / 中 / 右对齐；
 - 双行按固定两句一组显示，错位 0–600px 可调；支持纵向竖排与 0–60px 的 ▶ 行首标记。
 
@@ -64,12 +64,12 @@
 | 文件 | 用途 |
 | --- | --- |
 | `JL-S-PLT-Runtime-Setup.exe` | WebView2 运行库，只需安装一次 |
-| `JL-S-PLT-Setup-1.0.1.exe` | 主程序安装包 |
+| `JL-S-PLT-Setup-1.0.2.exe` | 主程序安装包 |
 | `INSTALL-STEPS.txt` | 安装与使用说明 |
 
 1. 先运行运行库安装包（已装 WebView2 会提示无需重复安装）；
 2. 再运行主程序安装包，按提示完成安装；
-3. 桌面出现 **简流歌词工具（正式版V1.0.1）** 快捷方式。
+3. 桌面出现 **简流歌词工具（正式版V1.0.2）** 快捷方式。
 
 <img src="assets/screenshots/desktop-shortcut.png" alt="桌面快捷方式" width="120">
 
