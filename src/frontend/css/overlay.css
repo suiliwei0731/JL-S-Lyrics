@@ -48,6 +48,11 @@
                 opacity var(--speed) ease,
                 color 0s;
   }
+  /* 聚焦模糊：未唱字先放大再模糊，会越过行框上下边缘；若仍用 overflow: hidden
+     按行框裁剪，模糊区会被硬切一条直边。这里只裁剪不建立滚动容器，并把裁剪边
+     外扩，让模糊在行框外自然淡出。扇形/信笺/竖版/双行的 overflow: visible
+     在其后声明，仍优先生效。 */
+  #stage.reveal-on .line { overflow: clip; overflow-clip-margin: 0.4em; }
   /* 竖向：每句是一列，多句并排排列，不再上下堆叠。
      竖排时「对齐」映射到垂直方向：左=顶部、中=中间、右=底部，
      所以列表高度撑满窗口（bottom），再用 align-items 对齐各列。 */
@@ -96,9 +101,11 @@
   #stage[data-vertical="1"][data-align="right"] .line .text { writing-mode: vertical-rl; }
   /* 模糊加载：未唱到的字更大、模糊、半透明，到点恢复清晰 */
   #stage.reveal-on .line.current .text .w { display: inline-block; }
+  /* 聚焦：未唱到的字更大、更透明、更糊，唱到后平滑收成正确字号并变清晰。
+     过渡比切行稍慢一点，出来的才是「对焦」而不是「跳变」。 */
   #stage.reveal-on .line.current .text .w {
-    transition: opacity .18s ease, filter .18s ease,
-                transform .18s cubic-bezier(.22,1,.36,1);
+    transition: opacity .4s ease, filter .4s ease,
+                transform .4s cubic-bezier(.22,1,.36,1);
   }
   /* 三角：内联在当前行 row 里，与文字一体对齐（左中右自动跟随 align） */
   .line .tri {
