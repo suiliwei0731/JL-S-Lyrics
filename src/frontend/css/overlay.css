@@ -48,15 +48,28 @@
                 opacity var(--speed) ease,
                 color 0s;
   }
-  /* 竖向：每句是一列，多句并排排列，不再上下堆叠 */
+  /* 竖向：每句是一列，多句并排排列，不再上下堆叠。
+     竖排时「对齐」映射到垂直方向：左=顶部、中=中间、右=底部，
+     所以列表高度撑满窗口（bottom），再用 align-items 对齐各列。 */
   #stage[data-vertical="1"] .list {
     display: flex;
-    flex-direction: row;
+    flex-direction: var(--column-flow);
     align-items: flex-start;
+    top: calc(var(--pad-top) + var(--fan-top, 0px));
+    bottom: calc(var(--pad-bottom) + var(--fan-bottom, 0px));
     gap: var(--line-gap);
   }
-  /* 右对齐：未来句排在当前句左侧，当前句始终贴着右侧对齐边 */
-  #stage[data-vertical="1"][data-align="right"] .list { flex-direction: row-reverse; }
+  #stage[data-vertical="1"][data-align="center"] .list { align-items: center; }
+  #stage[data-vertical="1"][data-align="right"] .list { align-items: flex-end; }
+  #stage[data-vertical="1"][data-rows="2"] .list { align-items: flex-start; }
+  #stage[data-vertical="1"][data-rows="2"] .list > :nth-child(even) {
+    margin-top: var(--pair-drop, 0px);
+  }
+  /* Reserve the marker slot within a pair: moving focus must not move either column. */
+  #stage[data-vertical="1"][data-rows="2"]:not(.hide-tri) :is(.donecur,.pendcur) .tri {
+    display: inline-block;
+    visibility: hidden;
+  }
   #stage[data-vertical="1"] .line { flex: none; margin: 0; }
   /* 扇形/信笺模式：行或行内分段会伸出原行框，不能再裁剪 */
   #stage[data-mode="fan"] .line,
@@ -68,15 +81,17 @@
   /* 信笺：只显示当前句 */
   #stage[data-mode="letter"] .line .text { display: block; }
   /* 竖向：单字正立、从上到下排；左/中朝右成列，右对齐朝左成列 */
-  #stage[data-vertical="1"] .line { white-space: nowrap; }
+  #stage[data-vertical="1"] .line { white-space: nowrap; overflow: visible; }
   #stage[data-vertical="1"] .line .text {
     display: inline-block;
     writing-mode: vertical-lr;
     text-orientation: upright;
     max-width: none;
-    max-height: calc(var(--max-chars) * 1.08em);
-    white-space: normal;
-    word-break: break-all;
+    max-height: none;
+    /* 竖版一句只排一列：长句已按「单句最大字数」拆成多句，
+       这里再自动折列会因为窗口高度变化而拆成多列，表现为字被卡住、整窗左右偏移 */
+    white-space: nowrap;
+    word-break: normal;
   }
   #stage[data-vertical="1"][data-align="right"] .line .text { writing-mode: vertical-rl; }
   /* 模糊加载：未唱到的字更大、模糊、半透明，到点恢复清晰 */
@@ -148,4 +163,3 @@
     overflow: hidden;
   }
   .measure-box .line { transition: none !important; }
-

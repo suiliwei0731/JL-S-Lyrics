@@ -8,6 +8,9 @@
   let lastRowSig = '';
   let lastLayoutSig = '';
   let lastModeKey = '';
+  function reverseColumns(s) {
+    return s.align === 'right' && Number(s.letter_rows) !== 2 && s.lyric_mode !== 'letter';
+  }
 
   function build(lines) {
     ktvIdx = -1;
@@ -62,8 +65,10 @@
       : (s.lyric_mode === 'letter' ? 'letter' : 'parallel');
     stage.dataset.vertical = s.vertical ? '1' : '0';
     stage.dataset.rows = String(Number(s.letter_rows) === 1 ? 1 : 2);
+    stage.style.setProperty('--column-flow', reverseColumns(s) ? 'row-reverse' : 'row');
     // 外圈行向对齐侧偏移，预留同侧内边距，避免字被窗口边缘裁掉
-    const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
+    // （竖版的扇形改在垂直方向展开，不需要这段水平留白）
+    const fanPad = (!s.vertical && s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
     // 信笺双行按拉杆偏移，左右两侧都要留出走位空间
     const offset = Math.max(0, Math.min(600, Number(s.letter_offset) || 0));
     const letterPad = (!s.vertical && s.align !== 'center'
@@ -115,6 +120,48 @@
     return Math.min(20000, Math.max(300, 38369 / Math.max(1, gap)));
   }
 
+  function fanStep(s) {
+    const spacing = ((Number(s.cur_size) + Number(s.other_size)) / 2) * 1.25 + Number(s.line_gap);
+    const radius = fanRadius(s);
+    let step = Math.max(Math.PI / 1800, Math.min(Math.PI / 9, spacing / radius));
+    const halfLimit = s.vertical ? (MAX_WIN_W - 80) / 2 : (1200 - PAD_TOP - PAD_BOTTOM - SIZE_SLACK) / 2;
+    fanSlots(s, (d, length, thickness) => {
+      // (radius + text length) * sin(angle) is the outer tip's distance from the axis.
+      const room = Math.max(0, halfLimit - thickness);
+      step = Math.min(step, Math.asin(Math.min(1, room / (radius + length))) / d);
+    });
+    return step;
+  }
+
+  // Include the slots just outside the visible range: they still paint during the fade.
+  function fanReach(s, prev, next) {
+    return Math.max(prev, next) + (s.scroll_anim === false ? 0 : 1);
+  }
+
+  function fanSlots(s, visit) {
+    const cur = Number(s.cur_size), other = Number(s.other_size);
+    const chars = Math.min(Number(s.max_chars) || 10, longestLine(s.lines));
+    const marker = s.triangle ? 1.35 * Number(s.tri_size || 0) : 0;
+    const pair = Number(s.letter_rows) === 2;
+    const {prev, next} = visibleRows(s, 0);
+    const reach = fanReach(s, prev, next) + (pair && s.scroll_anim !== false ? 1 : 0);
+    for (let d = 1; d <= reach; d++) {
+      const size = pair && d === 1 ? cur : Math.max(12, other - 12 * (d - 1));
+      const length = chars * size * (s.vertical ? 1.25 : 1) +
+        (!s.vertical && pair ? Number(s.letter_offset) || 0 : 0);
+      visit(d, length, (size * 1.25 + marker) / 2);
+    }
+  }
+
+  function fanHalfExtent(s) {
+    const step = fanStep(s), radius = fanRadius(s);
+    let extent = (Number(s.cur_size) * 1.25 + (s.triangle ? 1.35 * s.tri_size : 0)) / 2;
+    fanSlots(s, (d, length, thickness) => {
+      extent = Math.max(extent, (radius + length) * Math.sin(d * step) + thickness);
+    });
+    return Math.ceil(extent);
+  }
+
   // 用隐藏测量盒量出每一行的最终布局位置（字号过渡期间 offsetHeight 是中间值）
   function fanGeometry(end) {
     const box = document.createElement('div');
@@ -146,20 +193,92 @@
     el.style.transformOrigin = '';
   }
 
+  // 竖版扇形几何：量出每一列在最终字号下的横向位置、列宽与列高
+  function verticalFanGeometry(end) {
+    const sc = stateCache || {};
+    const box = document.createElement('div');
+    box.className = 'measure-box';
+    box.style.width = Math.max(120, window.innerWidth || 0) + 'px';
+    // 高度按当前窗口减去上下留白，列的对齐方式才和真实列表一致
+    box.style.height = Math.max(120, (window.innerHeight || 0) - PAD_TOP - PAD_BOTTOM) + 'px';
+    box.style.display = 'flex';
+    box.style.flexDirection = 'var(--column-flow)';
+    box.style.alignItems = Number(sc.letter_rows) === 2 ? 'flex-start' : sc.align === 'right' ? 'flex-end'
+      : (sc.align === 'center' ? 'center' : 'flex-start');
+    box.style.gap = Math.max(0, Number(sc.line_gap) || 0) + 'px';
+    for (let i = 0; i <= end; i++) {
+      const src = list.children[i];
+      if (!src) break;
+      const c = src.cloneNode(true);
+      c.classList.remove('off');
+      box.appendChild(c);
+    }
+    stage.appendChild(box);
+    const geo = [];
+    for (let i = 0; i < box.children.length; i++) {
+      const el = box.children[i];
+      geo.push({
+        left: el.offsetLeft, w: el.offsetWidth,
+        top: el.offsetTop, h: el.offsetHeight,
+      });
+    }
+    stage.removeChild(box);
+    return geo;
+  }
+
+  // 竖版扇形：横版是左右扇，竖版映射成上下扇——
+  // 左对齐向上弯（轴在列顶），右对齐向下弯（轴在列底）
+  function applyVerticalFan(idx, s) {
+    const children = list.children;
+    const R = fanRadius(s);
+    const stepRad = fanStep(s);
+    const stepDeg = stepRad * 180 / Math.PI;
+    const geo = verticalFanGeometry(children.length - 1);
+    const g0 = geo[idx];
+    if (!g0) return;
+    const up = s.align !== 'right';
+    const side = reverseColumns(s) ? -1 : 1;
+    const cx = g0.left + g0.w / 2;   // 扇形的轴心横坐标
+    const refTop = g0.top;
+    const refBottom = g0.top + g0.h;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i];
+      const g = geo[i];
+      const d = i - idx;
+      const origin = up ? 'center top' : 'center bottom';
+      if (!g || d === 0) {
+        el.style.transform = '';
+        el.style.transformOrigin = origin;
+        continue;
+      }
+      const phi = d * stepRad;
+      // 列中心落在以「当前列正上方 / 正下方 R」为圆心的弧上
+      const dx = (cx + side * R * Math.sin(phi)) - (g.left + g.w / 2);
+      // 离当前列越远，扇形张开得越多：左对齐往上、右对齐往下
+      const arc = Math.min(180, R * (1 - Math.cos(phi)));
+      const dy = Number(s.letter_rows) === 2 ? 0 : up
+        ? (refTop - g.top) - arc
+        : (refBottom - (g.top + g.h)) + arc;
+      const rot = -side * (up ? 1 : -1) * d * stepDeg;
+      el.style.transformOrigin = origin;
+      el.style.transform = 'translate(' + dx.toFixed(2) + 'px,' +
+        dy.toFixed(2) + 'px) rotate(' + rot.toFixed(2) + 'deg)';
+    }
+  }
+
   function applyFan(idx, next, s) {
     const children = list.children;
-    if (s.vertical || s.lyric_mode !== 'fan' || s.align === 'center') {
+    if (s.lyric_mode !== 'fan' || s.align === 'center') {
       for (let i = 0; i < children.length; i++) clearFan(children[i]);
       return;
     }
-    const other = Math.max(12, Number(s.other_size) || 30);
-    const cur = Math.max(12, Number(s.cur_size) || 64);
-    const gap = Math.max(0, Number(s.line_gap) || 0);
-    // 弧长间距取当前行与上下行的平均行高，切行时新当前行不会向下回跳
-    const spacing = ((cur + other) / 2) * 1.25 + gap;
+    if (s.vertical) {
+      applyVerticalFan(Number(s.letter_rows) === 2 ? idx - idx % 2 : idx, s);
+      return;
+    }
     const R = fanRadius(s);
     // 相邻行的弧长间距约等于设定行距，角度由「行距 / 半径」得到
-    const stepRad = Math.min(20, Math.max(0.1, (spacing / R) * 180 / Math.PI)) * Math.PI / 180;
+    const stepRad = fanStep(s);
     const stepDeg = stepRad * 180 / Math.PI;
     // 所有行都预先排到扇形位置（含还未进场的行），进场时才不会从水平位置临时旋转过去
     const last = children.length - 1;
@@ -189,14 +308,17 @@
     }
   }
 
-  // 双行：上一句偏对齐内侧、当前句反向，形成错位；居中不做偏移
+  // 双行：上一句偏对齐内侧、当前句反向，形成错位；居中不做偏移。
+  // 竖版把错位方向从水平映射到垂直：左对齐往上错开，右对齐往下错开。
   function applyLetterOffsets(s) {
-    const on = !s.vertical && Number(s.letter_rows) === 2;
-    const step = Math.max(0, Math.min(600, Number(s.letter_offset) || 0));
-    const sign = s.align === 'right' ? -1 : 1;
+    const rows2 = Number(s.letter_rows) === 2;
     const center = s.align === 'center';
     const idx = lastIdx;
     const pairBase = idx - (((idx % 2) + 2) % 2);
+    if (s.vertical) return; // The complete second column (including its marker) drops as a unit.
+    const on = rows2;
+    const step = Math.max(0, Math.min(600, Number(s.letter_offset) || 0));
+    const sign = s.align === 'right' ? -1 : 1;
     Array.from(list.children).forEach((el, i) => {
       const text = el.querySelector('.text');
       if (!text) return;
@@ -208,6 +330,35 @@
       }
       text.style.transform = dx ? 'translateX(' + dx + 'px)' : '';
     });
+  }
+
+  // 竖版窗口高度按「本首歌最长的一句」固定：
+  // 每换一句都改窗口高度会让透明浮窗反复重排，滚动时看到的就是闪烁；
+  // 固定后滚动期间窗口尺寸不再变化，只有换歌/改设置时才调整一次。
+  function longestLine(lines) {
+    let maxLen = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i] && lines[i].text;
+      if (t && t.length > maxLen) maxLen = t.length;
+    }
+    return maxLen;
+  }
+
+  function verticalSpan(s) {
+    const em = Math.max(12, Number(s.cur_size), Number(s.other_size));
+    const maxLen = longestLine(s.lines);
+    const span = Math.round(maxLen * em) + Math.round(em * 0.25);
+    return Math.min(span, 1200 - PAD_TOP - PAD_BOTTOM - SIZE_SLACK);
+  }
+
+  // 竖版双行错位的实际错开量：受窗口高度上限（1200）约束，
+  // 保证错开后的两列都在浮窗内，不会因为数值过大被裁掉
+  function verticalStagger(s, span) {
+    if (Number(s.letter_rows) !== 2) return 0;
+    const step = Math.max(0, Math.min(600, Number(s.letter_offset) || 0));
+    if (!step) return 0;
+    const room = 1200 - PAD_TOP - PAD_BOTTOM - SIZE_SLACK - (Number(span) || 0);
+    return Math.max(0, Math.min(step, Math.floor(room)));
   }
 
   function updateClasses(idx, prev, next, s) {
@@ -285,51 +436,95 @@
   // 量出可见行的滚动目标与总高度。
   // 平行模式按 offsetTop 累计；扇形模式按旋转后文字的实际外接范围计算，
   // 保证斜行的两端不会被浮窗上下边缘裁掉。
+  // 竖向：可见列并排。用隐藏测量盒按「最终字号」量出横向对齐目标、最高列高
+  // 与整窗宽度。直接读实时 offsetWidth 会拿到字号过渡中的中间值，窗口宽度
+  // 会跟着来回变，右边一列的字因此被窗口边缘裁掉。
+  // 扇形另计弧高与旋转后文字的投影；普通列使用未旋转的布局边界。
+  function measureVertical(s, idx, prev, next, winWidth, extraTop) {
+    const lines = (s && s.lines) || [];
+    const children = list.children;
+    if (!lines.length || !children.length) return null;
+    const centeredFan = s.lyric_mode === 'fan' && s.align === 'center';
+    const extra = centeredFan && s.scroll_anim !== false ? (Number(s.letter_rows) === 2 ? 2 : 1) : 0;
+    const { start, end } = visibleRange(lines.length, idx, prev + extra, next + extra, extraTop);
+    if (start > end) return null;
+    const winW = Math.max(120, Number(winWidth) || 900);
+    const pad = 40;
+    const fan = (s.lyric_mode === 'fan' && s.align !== 'center');
+    const box = document.createElement('div');
+    box.className = 'measure-box';
+    box.style.width = winW + 'px';
+    box.style.padding = '0 ' + pad + 'px';
+    box.style.display = 'flex';
+    box.style.flexDirection = 'var(--column-flow)';
+    box.style.alignItems = 'flex-start';
+    box.style.gap = Math.max(0, Number(s.line_gap) || 0) + 'px';
+    for (let i = 0; i <= end; i++) {
+      const src = children[i];
+      if (!src) continue;
+      const c = src.cloneNode(true);
+      c.classList.remove('off');
+      box.appendChild(c);
+    }
+    stage.appendChild(box);
+    let maxH = 0, minLeft = Infinity, maxRight = -Infinity;
+    for (let i = start; i <= end && i < box.children.length; i++) {
+      const el = box.children[i];
+      if (!el) continue;
+      maxH = Math.max(maxH, el.offsetHeight);
+      minLeft = Math.min(minLeft, el.offsetLeft);
+      maxRight = Math.max(maxRight, el.offsetLeft + el.offsetWidth);
+    }
+    // Match the same physical edge in the probe and the live list. For reverse flow
+    // both right edges move together on resize, so their difference is width independent.
+    const reverse = reverseColumns(s);
+    let target = reverse ? maxRight - (winW - pad) : minLeft - pad;
+    let width = Math.ceil(maxRight - minLeft + 2 * pad);
+    let arcPad = 0;
+    if (fan) {
+      const pair = Number(s.letter_rows) === 2;
+      const anchor = box.children[pair ? start : idx];
+      if (anchor) {
+        const half = fanHalfExtent(s);
+        width = Math.max(120, Math.min(2000, Math.ceil(half * 2 + pad * 2)));
+        const center = anchor.offsetLeft + anchor.offsetWidth / 2;
+        target = center - (reverse ? winW - width / 2 : width / 2);
+        const phi = fanStep(s) * fanReach(s, prev, next);
+        arcPad = Math.ceil((pair ? 0 : Math.min(180, fanRadius(s) * (1 - Math.cos(phi))))
+          + anchor.offsetWidth / 2 * Math.sin(phi));
+      }
+    }
+    stage.removeChild(box);
+    if (!maxH || !(maxRight > minLeft)) return null;
+    return {
+      axis: 'x',
+      target: target,
+      span: maxH,
+      width: width,
+      arcPad: arcPad,
+    };
+  }
+
+  // 改窗口尺寸时的锚点：竖版按对齐方向锚定（顶/中/底），
+  // 窗口高度变化时已对齐的那条边（或中线）不会在屏幕上漂移；
+  // 水平方向按左/中/右对齐边锚定
+  function vAnchor(s) {
+    return s.align === 'right' ? 'bottom' : (s.align === 'center' ? 'center' : 'top');
+  }
+
+  function hAnchor(s) {
+    return s.align === 'right' ? 'right' : (s.align === 'center' ? 'center' : 'left');
+  }
+
   function measureLayout(s, idx, prev, next, winWidth, extraTop) {
     const lines = (s && s.lines) || [];
     const children = list.children;
     if (!lines.length || !children.length) return null;
-    const { start, end } = visibleRange(lines.length, idx, prev, next, extraTop);
+    if (s.vertical) return measureVertical(s, idx, prev, next, winWidth, extraTop);
+    const fan = s.lyric_mode === 'fan';
+    const overscan = fan && s.scroll_anim !== false ? (Number(s.letter_rows) === 2 ? 2 : 1) : 0;
+    const { start, end } = visibleRange(lines.length, idx, prev + overscan, next + overscan, !fan && extraTop);
     if (start > end) return null;
-    // 竖向：可见列并排，按最终字号量出当前列要对齐到窗口哪一侧，
-    // 切行时整列横向滑动，和横向模式的滚动一样平滑。
-    if (s.vertical) {
-      const winW = Math.max(120, Number(winWidth) || 900);
-      const box = document.createElement('div');
-      box.className = 'measure-box';
-      box.style.width = winW + 'px';
-      box.style.padding = '0 40px';
-      box.style.display = 'flex';
-      box.style.flexDirection = (s.align === 'right') ? 'row-reverse' : 'row';
-      box.style.alignItems = 'flex-start';
-      box.style.gap = Math.max(0, Number(s.line_gap) || 0) + 'px';
-      for (let i = 0; i <= end; i++) {
-        const src = children[i];
-        if (!src) continue;
-        const c = src.cloneNode(true);
-        c.classList.remove('off');
-        box.appendChild(c);
-      }
-      stage.appendChild(box);
-      const firstEl = box.children[start];
-      const lastEl = box.children[end];
-      let maxH = 0;
-      for (let i = start; i <= end && i < box.children.length; i++) {
-        const el = box.children[i];
-        if (el) maxH = Math.max(maxH, el.offsetHeight);
-      }
-      let target = 0;
-      if (firstEl && lastEl) {
-        const left = Math.min(firstEl.offsetLeft, lastEl.offsetLeft);
-        const right = Math.max(firstEl.offsetLeft + firstEl.offsetWidth,
-          lastEl.offsetLeft + lastEl.offsetWidth);
-        if (s.align === 'right') target = right - (winW - 40);
-        else if (s.align === 'center') target = (left + right) / 2 - winW / 2;
-        else target = left - 40;
-      }
-      stage.removeChild(box);
-      return maxH ? { axis: 'x', target: target, span: maxH } : null;
-    }
     const box = document.createElement('div');
     box.className = 'measure-box';
     const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180
@@ -351,7 +546,7 @@
       const last = box.children[box.children.length - 1];
       span = (last.offsetTop + last.offsetHeight) - first.offsetTop;
     }
-    if (s.lyric_mode === 'fan' && s.align !== 'center' && first) {
+    if (fan && first) {
       // 扇形行有旋转，不能再用 offsetTop（布局位置不含旋转）；
       // 直接取行内文字相对测量盒的实际外接范围，斜行两端才不会被裁掉。
       const boxRect = box.getBoundingClientRect();
@@ -361,10 +556,11 @@
         const row = el && el.querySelector('.row');
         if (!row) continue;
         const rr = row.getBoundingClientRect();
+        const text = row.querySelector('.text').getBoundingClientRect();
         const top = rr.top - boxRect.top;
         const bottom = rr.bottom - boxRect.top;
-        if (top < minTop) minTop = top;
-        if (bottom > maxBottom) maxBottom = bottom;
+        minTop = Math.min(minTop, top, text.top - boxRect.top);
+        maxBottom = Math.max(maxBottom, bottom, text.bottom - boxRect.top);
       }
       if (minTop !== Infinity && maxBottom > minTop) {
         // 以「当前行中心」为滚动锚点：当前行始终居中，切行时整列按行距匀速上移；
@@ -374,7 +570,8 @@
           const center = curEl.offsetTop + curEl.offsetHeight / 2;
           const up = Math.max(0, center - minTop);
           const down = Math.max(0, maxBottom - center);
-          const h = Math.max(curEl.offsetHeight, 2 * Math.max(up, down));
+          const h = Math.max(curEl.offsetHeight, 2 * Math.max(up, down,
+            s.align === 'center' ? 0 : fanHalfExtent(s)));
           target = center - h / 2;
           span = h;
         }
@@ -458,7 +655,7 @@
   const PAD_TOP = 18;         // 顶部预留空白
   const PAD_BOTTOM = 10;
   const SIZE_SLACK = 2;       // 像素余量，避免亚像素舍入裁边
-  const MAX_WIN_W = 2300;     // 浮窗宽度上限
+  const MAX_WIN_W = 2000;     // 与 OverlayApi 的原生窗口上限一致
 
   function computeWidth(s, idx, prev, next) {
     const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
@@ -467,32 +664,6 @@
     const letterPad = (!s.vertical && s.align !== 'center'
       && Number(s.letter_rows) === 2)
       ? 2 * Math.max(0, Math.min(600, Number(s.letter_offset) || 0)) : 0;
-    if (s.vertical) {
-      // 竖向各句并排成列：宽度按可见列的实际宽度累加
-      const lines = (s && s.lines) || [];
-      const start = Math.max(0, (idx || 0) - (prev || 0));
-      const end = Math.min(lines.length - 1, (idx || 0) + (next || 0));
-      const children = list.children;
-      let total = 0, n = 0;
-      for (let i = start; i <= end; i++) {
-        const el = children[i];
-        if (!el || !el.offsetWidth) continue;
-        total += el.offsetWidth;
-        n++;
-      }
-      if (n) {
-        const gap = Math.max(0, Number(s.line_gap) || 0);
-        return Math.max(120, Math.min(MAX_WIN_W,
-          Math.ceil(total + gap * (n - 1) + 80 + letterPad)));
-      }
-      // 列表未就绪时按最长一句估算列数
-      let maxLen = 0;
-      for (let i = start; i <= end; i++) {
-        maxLen = Math.max(maxLen, (lines[i].text || '').length);
-      }
-      const cols = Math.max(1, Math.ceil(maxLen / maxChars));
-      return Math.max(120, Math.min(MAX_WIN_W, Math.ceil(cols * em * 1.35 + 100 + letterPad)));
-    }
     return Math.max(120, Math.min(MAX_WIN_W,
       Math.ceil((maxChars + 1.5) * em + 100 + fanPad + letterPad)));
   }
@@ -545,6 +716,36 @@
   function fitSize(s, idx, prev, next) {
     if (!s.lines || !s.lines.length) return;
     const now = performance.now();
+
+    // 竖版：列宽与列高只由最终字号决定，和窗口宽度无关，
+    // 所以宽度、高度一次量好一起提交，不再走「先改宽再改高」的流程。
+    // 宽度必须用测量盒里的最终字号算，读实时宽度会在字号过渡期间
+    // 量到中间值，窗口宽度跟着来回跳，边上的字被裁掉。
+    if (s.vertical) {
+      const measured = measureVertical(s, idx, prev, next,
+        window.innerWidth || 900, false);
+      if (!measured || !measured.span) { fitSig = ''; return; }
+      // 高度固定按「本首歌最长的一句」来算：每换一句都改窗口高度会让透明
+      // 浮窗频繁重排，滚动时看到的就是闪烁。固定后滚动期间窗口不再变形。
+      const span = Math.max(verticalSpan(s), measured.span);
+      // 双行错位量受窗口高度约束，量到实际错开量后再排一次错位
+      const stagger = verticalStagger(s, span);
+      stage.style.setProperty('--pair-drop', stagger + 'px');
+      stage.style.setProperty('--fan-top', (s.align !== 'right' ? measured.arcPad : 0) + 'px');
+      stage.style.setProperty('--fan-bottom', (s.align === 'right' ? measured.arcPad : 0) + 'px');
+      const w = Math.max(120, Math.min(2000, measured.width));
+      const h = heightForSpan(span + stagger + measured.arcPad);
+      const drift = Math.abs(window.innerWidth - w) > 3
+        || Math.abs(window.innerHeight - h) > 3;
+      if (w === lastReqW && h === lastWinH && !(drift && now - lastSizeAt > 800)) return;
+      lastReqW = w;
+      lastWinH = h;
+      lastSizeAt = now;
+      // 锚点跟随对齐方向：顶部对齐固定上边、居中固定中线、底部对齐固定下边
+      pywebview.api.set_overlay_size(w, h, vAnchor(s), hAnchor(s));
+      return;
+    }
+
     const targetW = computeWidth(s, idx, prev, next);
 
     // 宽度优先：先只应用宽度，等它真正生效后，再按「实际可用宽度」量高度。
@@ -594,7 +795,8 @@
     if (h > lastWinH + 1 && h > window.innerHeight + 1) {
       lastWinH = h;
       lastSizeAt = performance.now();
-      pywebview.api.set_overlay_size(0, h);
+      if (s.vertical) pywebview.api.set_overlay_size(0, h, vAnchor(s), hAnchor(s));
+      else pywebview.api.set_overlay_size(0, h);
     }
   }
 
@@ -604,7 +806,7 @@
                  s.font_family, s.max_chars, s.karaoke ? 1 : 0,
                  s.karaoke_reveal ? 1 : 0, s.vertical ? 1 : 0,
                  s.lyric_mode || 'parallel', s.align || 'left',
-                 s.letter_offset].join('|');
+                 s.letter_offset, s.letter_rows, s.triangle, s.scroll_anim].join('|');
     if (sig === fitSig) return;
     fitSig = sig;
     if (fitTimer) clearTimeout(fitTimer);
@@ -1014,7 +1216,7 @@
             s.font_family, s.tri_size, s.triangle ? 1 : 0,
             s.vertical ? 1 : 0,
             s.lyric_mode || 'parallel', s.align || 'left',
-            s.letter_offset].join('|');
+            s.letter_offset, s.letter_rows, s.scroll_anim, s.karaoke_reveal].join('|');
   }
 
   let expandKey = '';
@@ -1033,9 +1235,25 @@
     applyVars(s);
     // 单句字数：先按字数把长句拆成多句，后面所有逻辑都按拆分后的句子走
     const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
-    // 字号很大时单句会顶到浮窗宽度上限被裁掉，按可用宽度再收一层
-    const em = Number(s.cur_size) || 64;
-    const fitChars = Math.max(4, Math.floor((MAX_WIN_W - 100) / em - 1.5));
+    // 字号很大时单句会顶到浮窗宽度上限被裁掉，按可用宽度再收一层；
+    // 竖版一列排到底，改为按窗口高度上限（1200）收，否则最后一列会超出窗口被裁掉
+    const em = Math.max(Number(s.cur_size) || 64, Number(s.other_size) || 30);
+    const pair = Number(s.letter_rows) === 2;
+    const fan = s.lyric_mode === 'fan' && s.align !== 'center';
+    let room = s.vertical ? 1200 - PAD_TOP - PAD_BOTTOM - SIZE_SLACK : MAX_WIN_W - 80;
+    if (s.vertical) {
+      if (pair) room -= Number(s.letter_offset) || 0;
+      if (fan) {
+        const {prev, next} = visibleRows(s, 0);
+        const phi = Math.PI / 9 * fanReach(s, prev, next);
+        room -= Math.min(180, fanRadius(s) * (1 - Math.cos(phi))) + (1.25 * em + 1.35 * s.tri_size) / 2;
+      }
+      room -= em * .25;
+    } else {
+      room -= (fan ? 180 : 0) + (s.triangle ? 1.35 * s.tri_size : 0);
+      if (pair && s.align !== 'center') room -= 2 * (Number(s.letter_offset) || 0);
+    }
+    const fitChars = Math.max(1, Math.floor(room / em));
     s.lines = expandedLines(s, Math.min(maxChars, fitChars));
     syncKaraokeLoop(s);
     syncRevealLoop(s);
@@ -1078,7 +1296,7 @@
     const lsig = layoutSig(s);
     if (rowSig !== lastRowSig || lsig !== lastLayoutSig) {
       // 拖动进度/切歌造成的大跨度跳转直接归位，避免缓慢滑过几十行
-      const jump = Math.abs(idx - lastIdx) > 1;
+      const jump = Math.abs(idx - lastIdx) > 1 || lsig !== lastLayoutSig;
       lastIdx = idx;
       lastPrev = prev;
       lastNext = next;
@@ -1131,7 +1349,7 @@
     placeTriangle(lastIdx);
     if (window.innerWidth !== lastWinW) {
       lastWinW = window.innerWidth;
-      scrollDirty = true;      // 宽度变了，折行高度也变了，按新宽度重新定位
+      scrollDirty = !stateCache || !stateCache.vertical;
     }
     // 窗口被外部改了尺寸（切换鼠标模式 / 跨屏 DPI 变化）后，视口高度会和
     // 上次算出的不一致，主动重排一次，否则下面几行会一直露不出来。
