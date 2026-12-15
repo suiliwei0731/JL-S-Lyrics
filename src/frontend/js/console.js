@@ -575,7 +575,7 @@ function syncUI(s) {
   const ae = document.activeElement;
   const val = id => Number($(id).value);
   if (ae === $('maxChars') || Date.now() < maxCharsLocalUntil) {
-    s.max_chars = Math.max(6, Math.min(24, val('maxChars')));
+    s.max_chars = Math.max(6, Math.min(50, val('maxChars')));
   }
   if (ae === $('curSize')) s.cur_size = val('curSize');
   if (ae === $('otherSize')) s.other_size = val('otherSize');
@@ -634,7 +634,7 @@ function syncUI(s) {
   syncRange('letterOffset', Math.round(Number(s.letter_offset) || 0), 'letterOffsetVal');
   syncRange('scrollSpeed', Math.round((Number(s.scroll_speed) || 0) * 100),
     'scrollSpeedVal', v => (v > 0 ? (v / 100).toFixed(2) : '关'));
-  const mc = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
+  const mc = Math.max(6, Math.min(50, Number(s.max_chars) || 10));
   syncRange('maxChars', mc, 'maxCharsVal');
 
   syncColor('curColor', s.cur_color);

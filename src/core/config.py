@@ -90,7 +90,7 @@ FIELD_RULES = {
     "offset_ms": ("int", -3000, 3000),
     "bg_color": ("color",),
     "bg_mode": ("bg_mode",),
-    "max_chars": ("int", 6, 24),
+    "max_chars": ("int", 6, 50),
     "click_through": ("bool",),
     "karaoke": ("bool",),
     "karaoke_color": ("color",),
@@ -166,7 +166,7 @@ def _apply_migrations(saved, cfg):
     - 旧版 skin=karaoke → 独立 karaoke 开关
     - 非法 player id 回退默认（kugou）
     - font_family 旧字段（cur/other_font_family）兼容
-    - max_chars 收敛到 6–24
+    - max_chars 收敛到 6–50
     """
     migrated = False
     if saved.get("skin") == "karaoke":
@@ -181,7 +181,7 @@ def _apply_migrations(saved, cfg):
         if legacy_font:
             cfg["font_family"] = legacy_font
     try:
-        cfg["max_chars"] = max(6, min(24, int(cfg.get("max_chars", 10))))
+        cfg["max_chars"] = max(6, min(50, int(cfg.get("max_chars", 10))))
     except Exception:
         cfg["max_chars"] = 10
     return migrated

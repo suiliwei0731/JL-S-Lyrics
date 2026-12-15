@@ -87,7 +87,7 @@
     stage.style.setProperty('--speed', s.scroll_speed + 's');
     const triSize = Number(s.tri_size);
     stage.style.setProperty('--tri-size', (Number.isFinite(triSize) ? triSize : 26) + 'px');
-    const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
+    const maxChars = Math.max(6, Math.min(50, Number(s.max_chars) || 10));
     stage.style.setProperty('--max-chars', maxChars);
     stage.classList.toggle('ktv-on', !!s.karaoke);
     stage.classList.toggle('reveal-on', !!s.karaoke_reveal);
@@ -361,12 +361,15 @@
     return Math.max(0, Math.min(step, Math.floor(room)));
   }
 
+  function otherSize(s, distance) {
+    return Math.max(12, (Number(s.other_size) || 30) - 12 * (distance - 1));
+  }
+
   function updateClasses(idx, prev, next, s) {
     const children = list.children;
     const start = idx - prev;
     const end = idx + next;
     const cur = Number(s.cur_size) || 64;
-    const other = Math.max(12, Number(s.other_size) || 30);
     // 双行按固定两句一组：组内上下句都用当前歌词样式
     const rows2 = Number(s.letter_rows) === 2;
     const pairBase = rows2 ? idx - (((idx % 2) + 2) % 2) : idx;
@@ -384,7 +387,7 @@
       // 当前行字号与上下行完全独立：上下行以「上下歌词字号」为起点，
       // 每远一行递减 12px（最低 12px），调当前行不会影响它们
       const size = (dist === 0 || inPair) ? cur
-        : Math.max(12, other - 12 * (dist - 1));
+        : otherSize(s, dist);
       el.style.fontSize = size + 'px';
       // 只有可见行参与绘制，其余行隐藏但保留布局占位
       const visible = i >= start && i <= end;
@@ -440,6 +443,30 @@
   // 与整窗宽度。直接读实时 offsetWidth 会拿到字号过渡中的中间值，窗口宽度
   // 会跟着来回变，右边一列的字因此被窗口边缘裁掉。
   // 扇形另计弧高与旋转后文字的投影；普通列使用未旋转的布局边界。
+  // 只在测量盒补齐首尾空槽；真实列表、歌词索引和逐字时间都不变。
+  function missingSlots(box, s, idx, prev, next) {
+    if (s.lyric_mode !== 'parallel' || Number(s.letter_rows) === 2 ||
+        (idx >= prev && idx + next < s.lines.length)) return [0, 0];
+    const first = box.firstElementChild, last = box.lastElementChild;
+    const total = s.lines.length;
+    const slot = i => {
+      const el = first.cloneNode(true);
+      el.className = 'line other';
+      el.style.fontSize = otherSize(s, Math.abs(idx - i)) + 'px';
+      el.querySelector('.text').textContent = '字';
+      return el;
+    };
+    for (let i = -1; i >= idx - prev; i--) box.prepend(slot(i));
+    for (let i = total; i <= idx + next; i++) box.append(slot(i));
+    const edge = (el, end) => {
+      const r = el.getBoundingClientRect();
+      if (!s.vertical) return end ? r.bottom : r.top;
+      return reverseColumns(s) ? (end ? -r.left : -r.right) : (end ? r.right : r.left);
+    };
+    return [first === box.firstElementChild ? 0 : edge(first, false) - edge(box.firstElementChild, false),
+            last === box.lastElementChild ? 0 : edge(box.lastElementChild, true) - edge(last, true)];
+  }
+
   function measureVertical(s, idx, prev, next, winWidth, extraTop) {
     const lines = (s && s.lines) || [];
     const children = list.children;
@@ -480,6 +507,9 @@
     const reverse = reverseColumns(s);
     let target = reverse ? maxRight - (winW - pad) : minLeft - pad;
     let width = Math.ceil(maxRight - minLeft + 2 * pad);
+    const [before, after] = missingSlots(box, s, idx, prev, next);
+    target += reverse ? before : -before;
+    width += before + after;
     let arcPad = 0;
     if (fan) {
       const pair = Number(s.letter_rows) === 2;
@@ -503,17 +533,6 @@
       width: width,
       arcPad: arcPad,
     };
-  }
-
-  // 改窗口尺寸时的锚点：竖版按对齐方向锚定（顶/中/底），
-  // 窗口高度变化时已对齐的那条边（或中线）不会在屏幕上漂移；
-  // 水平方向按左/中/右对齐边锚定
-  function vAnchor(s) {
-    return s.align === 'right' ? 'bottom' : (s.align === 'center' ? 'center' : 'top');
-  }
-
-  function hAnchor(s) {
-    return s.align === 'right' ? 'right' : (s.align === 'center' ? 'center' : 'left');
   }
 
   function measureLayout(s, idx, prev, next, winWidth, extraTop) {
@@ -577,8 +596,9 @@
         }
       }
     }
+    const [before, after] = missingSlots(box, s, idx, prev + (extraTop ? 1 : 0), next);
     stage.removeChild(box);
-    return { target: target, span: span };
+    return { target: target - before, span: span + before + after };
   }
 
   // 双行按固定两句一组显示（0-1、2-3、4-5……）：
@@ -658,7 +678,7 @@
   const MAX_WIN_W = 2000;     // 与 OverlayApi 的原生窗口上限一致
 
   function computeWidth(s, idx, prev, next) {
-    const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
+    const maxChars = Math.max(6, Math.min(50, Number(s.max_chars) || 10));
     const em = Number(s.cur_size) || 64;
     const fanPad = (s.lyric_mode === 'fan' && s.align !== 'center') ? 180 : 0;
     const letterPad = (!s.vertical && s.align !== 'center'
@@ -741,8 +761,7 @@
       lastReqW = w;
       lastWinH = h;
       lastSizeAt = now;
-      // 锚点跟随对齐方向：顶部对齐固定上边、居中固定中线、底部对齐固定下边
-      pywebview.api.set_overlay_size(w, h, vAnchor(s), hAnchor(s));
+      pywebview.api.set_overlay_size(w, h);
       return;
     }
 
@@ -763,7 +782,7 @@
         : Math.max(50, Math.round(window.innerHeight || 140));
       lastWinH = keepH;
       lastSizeAt = now;
-      pywebview.api.set_overlay_size(targetW, keepH);
+      pywebview.api.set_overlay_size(targetW, keepH, s.align === 'right');
       return;
     }
     if (now < widthSettleUntil) {
@@ -795,8 +814,7 @@
     if (h > lastWinH + 1 && h > window.innerHeight + 1) {
       lastWinH = h;
       lastSizeAt = performance.now();
-      if (s.vertical) pywebview.api.set_overlay_size(0, h, vAnchor(s), hAnchor(s));
-      else pywebview.api.set_overlay_size(0, h);
+      pywebview.api.set_overlay_size(0, h);
     }
   }
 
@@ -1195,7 +1213,7 @@
     return lines.length + '|' + (lines[0] ? lines[0].text : '') + '|' +
            (lines.length ? lines[lines.length - 1].text : '');
   }
-  function showHint(html) {
+  function showHint(s, html) {
     list.innerHTML = '';
     const div = document.createElement('div');
     div.className = 'line current';
@@ -1203,6 +1221,8 @@
     div.innerHTML = html;
     list.appendChild(div);
     list.style.transform = 'translateY(0)';
+    // 已显示过歌词的信笺保留画幅，整首无歌词时也只替换提示文字。
+    if (s.lyric_mode === 'letter' && lastReqW > 0) return;
     if (lastWinH !== 140) {
       lastWinH = 140;
       pywebview.api.set_overlay_size(0, 140);
@@ -1234,7 +1254,7 @@
     stateCache = s;
     applyVars(s);
     // 单句字数：先按字数把长句拆成多句，后面所有逻辑都按拆分后的句子走
-    const maxChars = Math.max(6, Math.min(24, Number(s.max_chars) || 10));
+    const maxChars = Math.max(6, Math.min(50, Number(s.max_chars) || 10));
     // 字号很大时单句会顶到浮窗宽度上限被裁掉，按可用宽度再收一层；
     // 竖版一列排到底，改为按窗口高度上限（1200）收，否则最后一列会超出窗口被裁掉
     const em = Math.max(Number(s.cur_size) || 64, Number(s.other_size) || 30);
@@ -1262,6 +1282,9 @@
       lastSig = sig; built = false; lastIdx = -999; lastPrev = -1; lastNext = -1;
       lastRowSig = ''; lastLayoutSig = '';
       scrollTargetY = null; scrollVerifyAt = 0;
+      clearTimeout(fitTimer);
+      clearTimeout(verifyTimer);
+      clearTimeout(verifyTimer2);
       fitSig = '';
       stage.classList.add('no-anim');
       list.style.transform = 'translateY(0)';
@@ -1282,7 +1305,7 @@
       else if (s.lyric_status === 'searching') msg = '正在搜索歌词...';
       else if (s.lyric_status === 'none') msg = (s.lyric_error || '暂无歌词');
       else msg = '等待播放...';
-      showHint(msg);
+      showHint(s, msg);
       placeTriangle(-1);
       return;
     }
