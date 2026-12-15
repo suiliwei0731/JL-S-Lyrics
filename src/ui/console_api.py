@@ -33,7 +33,6 @@ LAYOUT_MODES = {
     "parallel-left-1": ("parallel", "left", 1),
     "parallel-center-1": ("parallel", "center", 1),
     "parallel-right-1": ("parallel", "right", 1),
-    "parallel-left-2": ("parallel", "left", 2),
     "fan-left-1": ("fan", "left", 1),
     "fan-right-1": ("fan", "right", 1),
     "letter-left-2": ("letter", "left", 2),

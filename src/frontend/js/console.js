@@ -170,7 +170,6 @@ const LAYOUT_MAP = {
   'parallel-left-1': ['parallel', 'left', 1],
   'parallel-center-1': ['parallel', 'center', 1],
   'parallel-right-1': ['parallel', 'right', 1],
-  'parallel-left-2': ['parallel', 'left', 2],
   'fan-left-1': ['fan', 'left', 1],
   'fan-right-1': ['fan', 'right', 1],
   'letter-left-2': ['letter', 'left', 2],
@@ -181,7 +180,6 @@ const LAYOUT_FREEZE = {
   'parallel-left-1': ['offset'],
   'parallel-center-1': ['offset'],
   'parallel-right-1': ['offset'],
-  'parallel-left-2': ['rows'],
   'fan-left-1': ['offset'],
   'fan-right-1': ['offset'],
   'letter-left-2': ['rows'],
@@ -194,8 +192,7 @@ function layoutKey(s) {
   const key = mode + '-' + align + '-' + rows;
   if (LAYOUT_MAP[key]) return key;
   // 兼容旧配置：映射到菜单里最接近的一项（双行只有左对齐）
-  if (mode === 'letter') return 'letter-left-2';
-  if (rows === 2) return 'parallel-left-2';
+  if (mode === 'letter' || rows === 2) return 'letter-left-2';
   if (mode === 'fan') return align === 'center' ? 'parallel-center-1' : 'fan-' + align + '-1';
   return 'parallel-' + (align === 'center' ? 'center' : (align === 'right' ? 'right' : 'left')) + '-1';
 }

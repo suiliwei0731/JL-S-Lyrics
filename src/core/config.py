@@ -150,6 +150,9 @@ def derive_display_state(cfg):
     都必须经过这里，保证两边显示规则一致（消除历史上三处重复推导）。
     """
     out = dict(cfg)
+    # 旧菜单的“双行错位 · 左对齐”与双行信笺共用同一布局。
+    if out.get("lyric_mode") == "parallel" and out.get("align") == "left" and out.get("letter_rows") == 2:
+        out["lyric_mode"] = "letter"
     if rows_locked(out):
         out["prev_rows"] = 0
         out["next_rows"] = 0

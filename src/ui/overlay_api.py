@@ -89,7 +89,7 @@ class OverlayApi:
 
             traceback.print_exc(file=_sys.stderr)
 
-    def set_overlay_size(self, w, h):
+    def set_overlay_size(self, w, h, vertical_anchor="center", horizontal_anchor="left"):
         try:
             h = max(50, min(1200, int(round(float(h)))))
             if w:
@@ -97,18 +97,13 @@ class OverlayApi:
             self._last_h = h
             if self._window is None:
                 return "ok"
-            self._apply_overlay_size(h)
+            self._apply_overlay_size(h, vertical_anchor, horizontal_anchor)
         except Exception:
             pass
         return "ok"
 
-    def _apply_overlay_size(self, h):
-        """改高度时保持窗口垂直中心不动。
-
-        只用 resize 会以左上角为锚点，歌词行数变多时窗口只向下长，
-        当前行在屏幕上不断往下漂；这里把高度差的一半补到上方，
-        让窗口向上下同时扩展，当前行始终停在原位置附近。
-        """
+    def _apply_overlay_size(self, h, vertical_anchor, horizontal_anchor):
+        """调整尺寸时保留当前布局的对齐边，横排默认保持垂直中心。"""
         win = self._window
         form = win.native
         if form is None:
@@ -119,9 +114,11 @@ class OverlayApi:
         scale = form._scale or 1
         width = int(round(self._last_w * scale))
         height = int(round(h * scale))
-        left = form.Left
-        top = form.Top - (height - form.Height) // 2
+        dx, dy = width - form.Width, height - form.Height
+        left = form.Left - {"right": dx, "center": dx // 2}.get(horizontal_anchor, 0)
+        top = form.Top - {"bottom": dy, "center": dy // 2}.get(vertical_anchor, 0)
         area = WinForms.Screen.FromHandle(form.Handle).WorkingArea
+        left = max(area.Left, min(left, area.Right - width))
         top = max(area.Top, min(top, area.Bottom - height))
         # SWP_NOZORDER 保持层级、SWP_NOACTIVATE 不抢焦点：更新尺寸时不打扰其他窗口
         ctypes.windll.user32.SetWindowPos(
