@@ -152,13 +152,18 @@
   /* 超出可见行范围：保留布局占位（滚动位移不跳），但不绘制。
      可见行数完全由「行数配置」决定，不再依赖窗口高度裁剪。
      离场行先把透明度降到 0、动画结束后再隐藏，这样最上面一行会
-     跟着滚动一起淡出，而不是瞬间消失；入场行则从 0 淡入。 */
+     跟着滚动一起淡出，而不是瞬间消失；入场行则从 0 淡入。
+     淡出的速度要比滚动快：窗口上边缘离第一行只有 --pad-top（18px），
+     行往上走这段就出界被 #stage 裁掉；若和滚动同用 --speed，出界那一刻
+     透明度还有 0.7~0.8，上边缘就被硬切出一条直边。让透明度用 --speed 的
+     前段先降到 0，行越出边沿前已经看不见。入场行失去 .off 时用的是 .line
+     基类的过渡，淡入仍是 --speed，不受影响。 */
   .line.off {
     opacity: 0;
     visibility: hidden;
     transition: font-size var(--speed) cubic-bezier(.22,.61,.36,1),
                 transform var(--speed) cubic-bezier(.22,.61,.36,1),
-                opacity var(--speed) ease,
+                opacity calc(var(--speed) * 0.18) ease,
                 color 0s,
                 visibility 0s linear var(--speed);
   }
