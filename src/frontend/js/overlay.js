@@ -819,6 +819,28 @@
   }
 
   let fitTimer = null, fitSig = '', verifyTimer = null, verifyTimer2 = null;
+
+  // 单句字数决定行怎么拆、文字有多宽，但窗口宽度原本要等 scheduleFit 的 60ms
+  // 定时器才调整。这几十毫秒里新拆出的文字已经落在旧宽度的窗口里，右对齐时
+  // 文字被挤出窗口右边裁掉，等窗口跟上才归位，就是调单句字数时的闪烁。
+  // computeWidth 只依赖配置、与当前句无关，所以在重建行元素后用同一个渲染帧
+  // 把新宽度发出去，窗口和文字一起到位，右对齐锚点不动，就没有中间错位帧。
+  // 这里只改宽度：单句字数只影响拆行、不改变可见行高，高度沿用当前值，
+  // 真实高度仍由宽度生效后的常规流程测量，避免提前测量量到中间态把窗口压矮。
+  function requestWidth(s) {
+    if (s.vertical) return;
+    const targetW = computeWidth(s, -1, 0, 0);
+    if (targetW <= 0 || targetW === lastReqW) return;
+    lastReqW = targetW;
+    fitSig = '';
+    scrollDirty = true;
+    const now = performance.now();
+    widthSettleUntil = now + WIDTH_SETTLE_MS;
+    lastWinH = Math.max(50, Math.round(window.innerHeight || 140));
+    lastSizeAt = now;
+    pywebview.api.set_overlay_size(targetW, lastWinH, s.align === 'right');
+  }
+
   function scheduleFit(s, idx, prev, next) {
     const sig = [idx, prev, next, s.cur_size, s.other_size, s.line_gap, s.tri_size,
                  s.font_family, s.max_chars, s.karaoke ? 1 : 0,
@@ -1336,12 +1358,17 @@
       placeTriangle(-1);
       return;
     }
-    if (!built) build(s.lines);
     const pos = livePos(s);
     const idx = findIdx(s.lines, pos);
     const rows = visibleRows(s, idx);
     const prev = rows.prev;
     const next = rows.next;
+    if (!built) {
+      const hadRows = list.children.length > 0;
+      build(s.lines);
+      // 重建行元素和申请新宽度放在同一渲染帧，避免新文字先落在旧宽度的窗口里被裁（见 requestWidth）
+      if (hadRows) requestWidth(s);
+    }
     const rowSig = idx + '|' + prev + '|' + next;
     const lsig = layoutSig(s);
     if (rowSig !== lastRowSig || lsig !== lastLayoutSig) {
