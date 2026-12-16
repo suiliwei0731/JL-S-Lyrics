@@ -48,6 +48,8 @@ def main():
         js_api=api,
     )
     api._console_window = console
+    # 页面加载完成后注册歌词列表的原生拖入（需要 DOM 就绪才能拿到完整文件路径）
+    console.events.loaded += api.attach_lyric_drop
     # 透明窗体 + DWM 玻璃：页面只画中间那张圆角卡片，四角露出桌面
     _enable_true_transparency(console, False)
 

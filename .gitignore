@@ -33,6 +33,9 @@ design/
 .screenshots/
 .uploads/
 
+# 样式预览沙盒（看 AI 写的新布局，与本项目无关）
+preview/
+
 # 一次性诊断探针（用完即删，不入库；结论沉淀到技能）
 tools/
 

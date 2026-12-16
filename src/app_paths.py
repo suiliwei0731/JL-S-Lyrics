@@ -34,6 +34,8 @@ STATE_PATH = os.path.join(DATA_DIR, "state.json")
 CMD_PATH = os.path.join(DATA_DIR, "cmd.json")
 WORKER_LOG = os.path.join(DATA_DIR, "worker.err.log")
 CACHE_DIR = os.path.join(DATA_DIR, "cache")
+# 自定义歌词目录默认位置（config.local_lyric_dir 为空时用它）
+LYRIC_DIR = os.path.join(DATA_DIR, "lyrics")
 
 
 def _migrate_legacy_data():

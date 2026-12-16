@@ -409,8 +409,15 @@ class PlayerState:
                 if lu.tzinfo is None:
                     lu = lu.replace(tzinfo=timezone.utc)
                 age = (datetime.now(timezone.utc) - lu).total_seconds()
-                if playing and 0 <= age < 60:
-                    pos += age
+                if playing and age >= 0:
+                    if end > 0:
+                        # 汽水音乐等只在 seek/暂停/恢复时写锚点，正常播放中
+                        # last_updated_time 一直不刷新；若按固定 60s 截断，播满一分钟后
+                        # 位置会冻结。改用总时长封顶，位置最多推到歌曲结尾。
+                        pos = min(pos + age, end)
+                    elif age < 60:
+                        # 总时长未知时保留 60s 保守上限，避免陈旧锚点无限外推
+                        pos += age
         except Exception:
             pass
         pos_ms = int(max(0.0, pos) * 1000)

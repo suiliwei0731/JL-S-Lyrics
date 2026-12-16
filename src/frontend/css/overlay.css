@@ -100,7 +100,13 @@
   }
   #stage[data-vertical="1"][data-align="right"] .line .text { writing-mode: vertical-rl; }
   /* 模糊加载：未唱到的字更大、模糊、半透明，到点恢复清晰 */
-  #stage.reveal-on .line.current .text .w { display: inline-block; }
+  /* 逐字聚焦用 transform 缩放，.w 必须是 inline-block；但 inline-block 会吃掉
+     span 首尾的空格，导致当前句的空格消失、字连在一起，故用 white-space: pre
+     原样保留每个词里的空格（拼接结果与整行文本一致，不会多出空格） */
+  #stage.reveal-on .line.current .text .w {
+    display: inline-block;
+    white-space: pre;
+  }
   /* 聚焦：未唱到的字更大、更透明、更糊，唱到后平滑收成正确字号并变清晰。
      过渡比切行稍慢一点，出来的才是「对焦」而不是「跳变」。 */
   #stage.reveal-on .line.current .text .w {

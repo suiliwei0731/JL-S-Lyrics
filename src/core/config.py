@@ -43,6 +43,8 @@ DEFAULTS = {
     "scroll_anim": True,
     "letter_rows": 2,
     "letter_offset": 200,
+    "local_lyric_dir": "",
+    "skipped_version": "",
 }
 
 # 6 位十六进制颜色
@@ -101,6 +103,8 @@ FIELD_RULES = {
     "scroll_anim": ("bool",),
     "letter_rows": ("letter_rows",),
     "letter_offset": ("int", 0, 600),
+    "local_lyric_dir": ("raw",),
+    "skipped_version": ("raw",),
 }
 
 

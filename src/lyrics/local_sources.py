@@ -10,9 +10,6 @@ from qrc_decoder import decrypt_qrc, parse_qrc
 
 logger = logging.getLogger("lyric")
 
-# 新歌开始播放时播放器下载歌词需要一点时间：首次查不到本地歌词时轮询等待的秒数
-LOCAL_LYRIC_WAIT_S = 8.0
-
 KRC_NAME_SUFFIX_RE = re.compile(r"-[0-9a-fA-F]{32}-\d+-\d+$")
 _local_index = {"stamp": None, "at": 0.0, "items": []}
 

@@ -9,6 +9,16 @@
 - title_source=gsmtc ：优先读 GSMTC 元数据（QQ 音乐）
 - progress=uia        ：用 UIA 进度条，精度最高（酷狗）
 - progress=gsmtc      ：用 GSMTC timeline，QQ 音乐通用
+
+歌词线路（lyrics/provider.py 按这里的顺序执行）：
+
+- 自定义歌词目录：用户在控制台指定的目录，全播放器共用，**永远最先尝试**
+  （见 lyrics/custom_dir.py），不在本注册表里配置。
+- lyric_local / lyric_online：本播放器自己的歌词缓存与在线接口，按序尝试。
+- lyric_local_first：本地缓存是否先于在线接口。三家客户端都会把歌词缓存在本机，
+  本地命中率极高。
+- lyric_local_wait_s：本地首查未命中时轮询等待秒数（只对本播放器自己的缓存有意义）。
+- 都取不到时统一用 lrclib 兜底（online_sources._search_api）。
 """
 
 from app_paths import CONFIG_PATH
@@ -24,6 +34,10 @@ PLAYERS = [
         "title_source": "window",
         "progress": "uia",
         "artist_first": True,
+        "lyric_local": ("kugou",),
+        "lyric_online": ("kugou",),
+        "lyric_local_first": True,
+        "lyric_local_wait_s": 8.0,
     },
     {
         "id": "qq",
@@ -34,6 +48,27 @@ PLAYERS = [
         "title_source": "gsmtc",
         "progress": "gsmtc",
         "artist_first": False,
+        "lyric_local": ("qq",),
+        "lyric_online": ("qq",),
+        "lyric_local_first": True,
+        "lyric_local_wait_s": 8.0,
+    },
+    {
+        "id": "soda",
+        "name": "汽水音乐",
+        "brand": "汽水音乐",
+        "proc": ("soda",),
+        "aumid": ("sodamusic",),
+        "title_source": "gsmtc",
+        "progress": "gsmtc",
+        "artist_first": False,
+        # 汽水没有公开歌词接口，但会把歌词缓存在本机
+        # （%APPDATA%\SodaMusic\LunaCacheV2\entries.db，明文 KRC）：
+        # 自定义目录 → 汽水缓存 → （无在线接口）→ lrclib 兜底。
+        "lyric_local": ("soda",),
+        "lyric_online": (),
+        "lyric_local_first": True,
+        "lyric_local_wait_s": 0.0,
     },
 ]
 

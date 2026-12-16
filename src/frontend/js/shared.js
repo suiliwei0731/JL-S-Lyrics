@@ -2,4 +2,5 @@
 const PLAYER_NAMES = {
   kugou: '酷狗音乐',
   qq: 'QQ音乐',
+  soda: '汽水音乐',
 };
