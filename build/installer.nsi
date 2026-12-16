@@ -80,14 +80,16 @@ Section "主程序" SecMain
   WriteRegStr HKCU "Software\TiktokLiveBroadcast-PersonalizedLyricsTool" "InstallDir" "$INSTDIR"
 
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
-  CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
-  CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXE}"
-  ; 清理更早版本留下的桌面与开始菜单快捷方式
+  ; 先清理更早版本留下的桌面与开始菜单快捷方式，再建本版快捷方式。
+  ; 桌面快捷方式名带版本号，必须先删旧版，否则每次更新都会在桌面留一条。
   Delete "$DESKTOP\简流 个性化歌词（酷狗版）.lnk"
   Delete "$DESKTOP\简流 个性化歌词（标准版）.lnk"
   Delete "$DESKTOP\简流歌词工具（标准版V*.lnk"
+  Delete "$DESKTOP\简流歌词工具（正式版V*.lnk"
   RMDir /r "$SMPROGRAMS\简流 个性化歌词（酷狗版）"
   RMDir /r "$SMPROGRAMS\简流歌词工具（标准版）"
+  CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}"
+  CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXE}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
@@ -105,6 +107,8 @@ Section "Uninstall"
   ExecWait 'taskkill /F /IM ${APP_EXE}'
   ExecWait 'taskkill /F /IM ${OVERLAY_EXE}'
   Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
+  Delete "$DESKTOP\简流歌词工具（正式版V*.lnk"
+  Delete "$DESKTOP\简流歌词工具（标准版V*.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
   RMDir "$SMPROGRAMS\${APP_NAME}"
   RMDir /r "$INSTDIR"

@@ -33,10 +33,12 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/core/config.py` | 配置默认值、字段校验、历史迁移、行型派生规则 |
 | `src/core/ipc.py` | JSON 读取与“临时文件 + fsync + os.replace”原子写 |
 | `src/core/logging_setup.py` | 控制台、浮窗、worker 日志配置与轮转 |
-| `src/players.py` | 酷狗、QQ 音乐注册表与播放器差异配置（网易云已排查，暂不支持） |
+| `src/players.py` | 酷狗、QQ 音乐、汽水音乐注册表与播放器差异配置（网易云已排查，暂不支持） |
 | `src/player/state.py` | 播放状态采样、进度锚点、切歌检测、歌词搜索触发 |
 | `src/player/worker.py` | 独立采集进程、命令处理、状态写盘、父进程守卫 |
-| `src/lyrics/` | KRC/QRC/LRC 解析、本地与在线来源、缓存和查询编排 |
+| `src/lyrics/` | 歌词线路编排（自定义目录 → 本播放器本地缓存 → 本播放器在线 → lrclib）与 KRC/QRC/LRC 解析 |
+| `src/lyrics/custom_dir.py` | 自定义歌词目录：读取、匹配「歌手 - 歌名」/「歌名」、拖入导入 |
+| `src/lyrics/soda_cache.py` | 汽水音乐本地歌词缓存 `entries.db` 的只读解析 |
 | `src/qrc_decoder.py` | QQ 音乐本地 QRC 解码：QMC 异或 + 三段 DES + zlib |
 | `src/ui/console_api.py` | 配置 setter、状态聚合、worker 看门狗、浮窗进程管理 |
 | `src/ui/screen_pick.py` | 屏幕取色（全屏透明取色层 + 十字光标 + GDI GetPixel），供取色器吸管使用 |
@@ -62,6 +64,7 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `state.json` | worker | 控制台、浮窗 | 播放快照、歌词行、歌词状态、快照时间 |
 | `cmd.json` | 控制台 | worker | 一次性命令，例如强制重新搜索歌词 |
 | `cache/` | 歌词提供器 | 歌词提供器 | 歌词磁盘缓存 |
+| `lyrics/` | 用户 / 控制台 | 歌词提供器 | 自定义歌词目录（`local_lyric_dir` 可指向别处），三个播放器共用 |
 | `*.log` | 各进程 | 维护人员 | 运行与异常证据 |
 
 所有 JSON 写盘必须经过 `core.ipc.atomic_write_json`，读取失败时调用方沿用最后一次有效快照，避免配置或歌词闪烁。新增配置字段必须同时更新 `DEFAULTS`、`FIELD_RULES`、读取端和保存端。
@@ -80,7 +83,7 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 ```text
 播放器状态
   → player/state.py 检测歌曲与进度
-  → lyrics/provider.py 本地歌词 → 当前播放器在线来源 → lrclib
+  → lyrics/provider.py 自定义歌词目录 → 本播放器本地缓存 → 本播放器在线来源 → lrclib
   → 解析为统一 lines / words 并写入 state.json
   → overlay.js 的 livePos + findIdx 定位当前行
   → 行样式、滚动、尺寸测量、KTV 扫光或逐字模糊

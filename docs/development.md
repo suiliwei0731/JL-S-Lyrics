@@ -4,7 +4,7 @@
 
 - Windows 10/11 x64；Python 3.12。
 - Microsoft Edge WebView2 Runtime。
-- 酷狗音乐或 QQ 音乐，用于播放器与歌词联调。
+- 酷狗音乐 / QQ 音乐 / 汽水音乐，用于播放器与歌词联调。
 - 构建安装包需要 NSIS；可通过 `NSIS_EXE` 指定 `makensis.exe` 路径。
 - Node.js 仅用于可选的 `node --check` JS 语法检查，不是运行或构建依赖。
 
@@ -73,12 +73,30 @@ release\JL-S-PLT-Runtime-Setup.exe
 
 ## 5. 版本与发布
 
+发布顺序固定为「构建 → 本地覆盖安装 → 提交 → 打标签 → 推送 → 发布」，不要跳步或调换，尤其不要构建完直接发布。
+
+准备三件事，缺任一项视为未就绪：
+
 1. 只修改 `src/_version.py` 中的 `VERSION`。程序显示、`pyproject.toml` 动态元数据和 NSIS 安装包都读取该值。
-2. 在 `CHANGELOG.md` 添加同版本记录，并准备 `release-notes/` 中的发布说明。
-3. 执行质量检查和 `docs/regression-checklist.md`。
-4. 从仓库根目录构建，核对 `release/JL-S-PLT-Setup-<版本>.exe` 的版本与大小。
-5. 安装构建产物，确认桌面快捷方式、卸载注册信息、程序显示版本一致，并完成基本播放与浮窗冒烟。
-6. 使用 `v<版本>` 作为 Release 标签，上传主程序安装包；WebView2 运行库只在依赖变化时重新发布。
+2. 在 `CHANGELOG.md` 添加 `## v<版本>` 记录。
+3. 准备 `release-notes/RELEASE-NOTES-<版本>.md`。
+
+在 `main` 分支、程序已关闭的状态下执行：
+
+1. 质量门禁：`ruff`、`pytest`，改过前端 JS 时再跑三个 `node --check`。
+2. 从仓库根目录执行 `build\build.ps1` 构建，核对 `release\JL-S-PLT-Setup-<版本>.exe` 的文件版本等于 `VERSION`。
+3. 静默覆盖安装该安装包，核对安装目录程序版本、卸载注册项 `DisplayVersion`、桌面快捷方式，并启动一次确认能起来、退出后无残留进程。
+4. 把 `release-notes/INSTALL-STEPS.txt` 的版本号同步为新版本，产出 `release\INSTALL-STEPS-<版本>.txt`。
+5. 提交，打 `v<版本>` 标签，推送分支与标签。
+6. 创建 GitHub Release，上传下列三个附件，再回读确认附件齐全。
+
+每个 Release 必须有这三个附件：
+
+- `JL-S-PLT-Setup-<版本>.exe`：主程序，每次发版生成。
+- `JL-S-PLT-Runtime-Setup.exe`：WebView2 运行库，内容不随版本变化，但每个 Release 都挂一份，与旧版本保持一致。
+- `INSTALL-STEPS-<版本>.txt`：安装与使用步骤，由 `release-notes/INSTALL-STEPS.txt` 同步版本号得到。
+
+以上只覆盖自动化能验证的部分；真实播放器与直播伴侣捕获仍需按 `docs/regression-checklist.md` 人工回归。
 
 不要在 `build/installer.nsi` 或程序 API 中另外维护当前版本号。README 的版本示例只用于说明命名；CHANGELOG 和发布说明中的版本文字是发布与历史记录，不是程序或构建的版本来源。
 
@@ -88,5 +106,7 @@ release\JL-S-PLT-Runtime-Setup.exe
 - 保持控制台 300ms、浮窗 100ms 轮询及重入保护，不重复注册定时器或事件监听。
 - 配置默认值、校验、派生规则集中在 `core/config.py`；文件读写集中在 `core/ipc.py`。
 - 播放器差异放在 `players.py`，歌词时间轴和显示层断句不得互相修改数据。
+- 歌词线路统一为「自定义歌词目录 → 本播放器本地缓存 → 本播放器在线接口 → lrclib」；
+  自定义目录（`config.local_lyric_dir`，全播放器共用）统一走 `lyrics/custom_dir.py`，不要在各处另拼路径。
 - 前端资源使用相对路径，shared 文件先于页面专属文件加载。
 - 小步修改、独立验证；不做与任务无关的架构重写、视觉调整或兼容别名。

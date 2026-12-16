@@ -5,6 +5,7 @@ const TITLES = {
   style: '歌词样式',
   layout: '布局与输出',
   bg: '背景与鼠标',
+  about: '关于',
 };
 
 // 浏览器直接打开时用内置状态预览；pywebview 内则走真实 API
@@ -23,6 +24,7 @@ const MOCK_STATE = {
   bg_color: '#00ff00', bg_mode: 'green', max_chars: 22,
   click_through: false, karaoke: false, karaoke_color: '#ff4d4d',
   karaoke_reveal: false, vertical: false, scroll_anim: true,
+  skipped_version: '',
   connected: true, playing: true, title: '真的爱你', artist: 'BEYOND',
   position_ms: 5200, duration_ms: 225000, ts: 0,
   lyric_status: 'ok', lyric_error: '', overlay_open: false,
@@ -34,15 +36,33 @@ const MOCK_STATE = {
   ],
 };
 
+// 浏览器直接打开时的本地歌词预览数据
+const LYRIC_API_NAMES = ['get_lyrics_dir', 'set_lyrics_dir', 'pick_lyrics_dir',
+  'import_lyrics', 'pick_lyrics_files', 'open_lyrics_dir'];
+const MOCK_LYRIC_DIR = JSON.stringify({
+  dir: 'C:\\Users\\Suiliwei\\AppData\\Local\\TiktokLiveBroadcast-PersonalizedLyricsTool\\Standard\\lyrics',
+  default: 'C:\\Users\\Suiliwei\\AppData\\Local\\TiktokLiveBroadcast-PersonalizedLyricsTool\\Standard\\lyrics',
+  is_default: true, copied: [], skipped: [], conflicts: [], errors: [], paths: [],
+  files: [
+    { name: 'BEYOND - 真的爱你.lrc', size: 2048 },
+    { name: '听雨的声音(司凤版).krc', size: 8192 },
+  ],
+});
+
 function call(name, ...args) {
   const api = window.pywebview && window.pywebview.api;
   if (api && typeof api[name] === 'function') return api[name](...args);
   if (name === 'get_state') return Promise.resolve(JSON.stringify(MOCK_STATE));
+  if (LYRIC_API_NAMES.includes(name)) return Promise.resolve(MOCK_LYRIC_DIR);
   if (name === 'get_fonts') {
     return Promise.resolve(JSON.stringify([
       'Microsoft YaHei', 'SimHei', 'KaiTi', 'FangSong', 'DengXian',
       'SimSun', 'YouYuan', 'STXihei', 'Arial', 'Impact',
     ]));
+  }
+  if (name === 'check_update') {
+    return Promise.resolve(JSON.stringify(
+      { has_update: false, current: '', latest: '', url: '' }));
   }
   return Promise.resolve('ok');
 }
@@ -593,6 +613,7 @@ function syncUI(s) {
   S = Object.assign({}, S, s);
 
   $('verText').textContent = (s.version ? 'v' + s.version + ' ' : '') + '正式版';
+  $('aboutVer').textContent = (s.version ? 'v' + s.version + ' ' : '') + '正式版';
 
   const pos = livePos(S);
   const dur = Number(s.duration_ms) || 0;
@@ -872,6 +893,122 @@ $('overlayBtn').addEventListener('click', async () => {
 
 $('reloadBtn').addEventListener('click', () => call('refresh_lyrics'));
 
+/* ---------- 关于 · 更新 ---------- */
+// 后端读 Gitee 上的版本清单与本机版本比较；有新版则下载安装包、覆盖安装并重启。
+let updateAction = null;
+let updateSkip = null;
+let updateTimer = null;
+
+function showUpdateModal(title, text, opts) {
+  opts = opts || {};
+  $('updateTitle').textContent = title;
+  $('updateText').textContent = text;
+  updateAction = opts.action || null;
+  updateSkip = opts.skip || null;
+  $('updateAction').hidden = false;
+  $('updateAction').disabled = false;
+  $('updateAction').textContent = opts.actionLabel || '知道了';
+  $('updateLater').hidden = !opts.skip;
+  $('updateLater').textContent = opts.skipLabel || '跳过此版本';
+  $('updateModal').hidden = false;
+}
+
+function closeUpdateModal() {
+  if (updateTimer) { clearInterval(updateTimer); updateTimer = null; }
+  $('updateModal').hidden = true;
+  updateAction = null;
+  updateSkip = null;
+}
+
+// 提示有新版本：立即更新（下载+覆盖安装）或跳过此版本（记下不再提示）
+function promptUpdate(res) {
+  const notes = res.notes ? '\n' + res.notes : '';
+  showUpdateModal('发现新版本 v' + res.latest,
+    '当前 v' + res.current + '，最新 v' + res.latest + '。是否立即更新？' + notes,
+    {
+      actionLabel: '立即更新',
+      action: () => startUpdate(res),
+      skip: () => call('skip_version', res.latest),
+    });
+}
+
+async function startUpdate(res) {
+  $('updateAction').hidden = true;
+  $('updateLater').hidden = true;
+  updateAction = null;
+  updateSkip = null;
+  $('updateTitle').textContent = '正在更新';
+  $('updateText').textContent = '正在下载更新包，请稍候…';
+  let started = null;
+  try { started = JSON.parse(await call('start_update', res.url)); } catch (e) {}
+  if (!started || started.error) {
+    // 开发环境等无法自助覆盖安装：退回浏览器打开下载页
+    showUpdateModal('发现新版本 v' + res.latest,
+      '无法自动更新，是否前往下载页手动安装？',
+      { actionLabel: '前往下载', action: () => call('open_url', res.url) });
+    return;
+  }
+  updateTimer = setInterval(async () => {
+    let p = null;
+    try { p = JSON.parse(await call('get_update_progress')); } catch (e) { return; }
+    if (!p) return;
+    if (p.state === 'downloading') {
+      $('updateText').textContent = '正在下载更新包 ' + (p.percent || 0) + '%，请勿关闭程序…';
+    } else if (p.state === 'ready') {
+      clearInterval(updateTimer); updateTimer = null;
+      $('updateText').textContent = '下载完成，正在退出并安装，程序将自动重启…';
+    } else if (p.state === 'error') {
+      clearInterval(updateTimer); updateTimer = null;
+      showUpdateModal('更新失败', p.error || '更新失败，请稍后重试。');
+    }
+  }, 400);
+}
+
+$('checkUpdateBtn').addEventListener('click', async () => {
+  const btn = $('checkUpdateBtn');
+  if (btn.getAttribute('aria-busy') === 'true') return;
+  const label = btn.textContent;
+  btn.setAttribute('aria-busy', 'true');
+  btn.disabled = true;
+  btn.textContent = '检测中…';
+  let res = null;
+  try { res = JSON.parse(await call('check_update')); } catch (e) {}
+  btn.removeAttribute('aria-busy');
+  btn.disabled = false;
+  btn.textContent = label;
+
+  if (!res || res.error) {
+    showUpdateModal('检查更新', '检查更新失败，请确认网络后重试。');
+  } else if (res.has_update) {
+    promptUpdate(res);
+  } else {
+    const cur = res.current || S.version || '';
+    showUpdateModal('检查更新', '当前为最新版本' + (cur ? '（v' + cur + '）' : ''));
+  }
+});
+
+// 启动时静默检测一次：有新版才弹窗，已最新或检查失败都不打扰
+let updateChecked = false;
+async function autoCheckUpdate() {
+  if (updateChecked || !apiAvailable()) return;
+  updateChecked = true;
+  let res = null;
+  try { res = JSON.parse(await call('check_update')); } catch (e) { return; }
+  if (!res || res.error || !res.has_update) return;
+  if (res.latest && res.latest === S.skipped_version) return;
+  promptUpdate(res);
+}
+
+$('updateAction').addEventListener('click', () => {
+  const fn = updateAction;
+  if (fn) fn(); else closeUpdateModal();
+});
+$('updateLater').addEventListener('click', () => {
+  const fn = updateSkip;
+  closeUpdateModal();
+  if (fn) fn();
+});
+
 $('minBtn').addEventListener('click', () => call('minimize_console'));
 $('closeBtn').addEventListener('click', () => call('close_console'));
 
@@ -885,6 +1022,170 @@ document.querySelectorAll('.logo, .topbar').forEach((zone) => {
     if (e.target.closest('button, input, select, textarea, a, .swatch')) return;
     call('begin_drag');
   });
+});
+
+/* ---------- 本地歌词 ---------- */
+const LYRIC_HINT = '把 .lrc / .krc / .qrc 歌词文件拖进列表即可加入';
+let lyricHintTimer = null;
+let conflictPaths = [];
+
+function fmtSize(n) {
+  n = Number(n) || 0;
+  return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
+}
+
+function renderLyricList(files) {
+  const box = $('lyricList');
+  box.innerHTML = '';
+  if (!files || !files.length) {
+    const empty = document.createElement('div');
+    empty.className = 'lyric-empty';
+    empty.textContent = '目录里还没有歌词文件';
+    box.appendChild(empty);
+    return;
+  }
+  files.forEach((f) => {
+    const it = document.createElement('div');
+    it.className = 'lyric-item';
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = f.name;
+    nm.title = f.name;
+    const sz = document.createElement('span');
+    sz.className = 'sz';
+    sz.textContent = fmtSize(f.size);
+    it.append(nm, sz);
+    box.appendChild(it);
+  });
+}
+
+function lyricHint(text) {
+  const el = $('lyricHint');
+  el.textContent = text || LYRIC_HINT;
+  clearTimeout(lyricHintTimer);
+  if (text) lyricHintTimer = setTimeout(() => { el.textContent = LYRIC_HINT; }, 4000);
+}
+
+function applyLyricDir(d) {
+  if (!d || d.error) return;
+  $('lyricDirPath').textContent = d.dir || '';
+  $('lyricDirPath').title = d.dir || '';
+  $('lyricResetDir').hidden = !!d.is_default;
+  renderLyricList(d.files);
+}
+
+function reportImport(res) {
+  if (!res) return;
+  const bits = [];
+  if (res.copied && res.copied.length) bits.push('已加入 ' + res.copied.length + ' 个');
+  if (res.skipped && res.skipped.length) bits.push('跳过 ' + res.skipped.length + ' 个（格式不支持）');
+  if (res.errors && res.errors.length) bits.push('失败 ' + res.errors.length + ' 个');
+  lyricHint(bits.length ? bits.join(' · ') : LYRIC_HINT);
+}
+
+// 导入结果统一处理：重名先弹提示，其余直接给结果反馈
+function handleImport(res) {
+  if (!res) return;
+  applyLyricDir(res);
+  if (res.conflicts && res.conflicts.length) {
+    conflictPaths = res.paths || [];
+    $('conflictNames').textContent = res.conflicts.join('、');
+    $('conflictModal').hidden = false;
+    return;
+  }
+  reportImport(res);
+}
+
+async function importLyricPaths(paths) {
+  if (!paths || !paths.length) return;
+  let res = null;
+  try {
+    res = JSON.parse(await call('import_lyrics', paths, false));
+    res.paths = paths;
+  } catch (e) {}
+  handleImport(res);
+}
+
+async function loadLyricDir() {
+  try { applyLyricDir(JSON.parse(await call('get_lyrics_dir'))); } catch (e) {}
+}
+
+$('localLyricBtn').addEventListener('click', async () => {
+  $('lyricModal').hidden = false;
+  await loadLyricDir();
+});
+$('lyricClose').addEventListener('click', () => { $('lyricModal').hidden = true; });
+
+$('lyricPickDir').addEventListener('click', async () => {
+  try { applyLyricDir(JSON.parse(await call('pick_lyrics_dir'))); } catch (e) {}
+});
+$('lyricResetDir').addEventListener('click', async () => {
+  try { applyLyricDir(JSON.parse(await call('set_lyrics_dir', ''))); } catch (e) {}
+});
+$('lyricOpenDir').addEventListener('click', () => call('open_lyrics_dir'));
+
+$('lyricAddFiles').addEventListener('click', async () => {
+  let res = null;
+  try { res = JSON.parse(await call('pick_lyrics_files', false)); } catch (e) {}
+  handleImport(res);
+});
+
+$('conflictSkip').addEventListener('click', () => {
+  conflictPaths = [];
+  $('conflictModal').hidden = true;
+  lyricHint('已跳过重名文件');
+});
+$('conflictOverwrite').addEventListener('click', async () => {
+  const paths = conflictPaths;
+  conflictPaths = [];
+  $('conflictModal').hidden = true;
+  if (!paths.length) return;
+  let res = null;
+  try {
+    res = JSON.parse(await call('import_lyrics', paths, true));
+    res.paths = paths;
+  } catch (e) {}
+  handleImport(res);
+});
+
+const dropper = $('lyricDropper');
+['dragenter', 'dragover'].forEach((ev) => dropper.addEventListener(ev, (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  dropper.classList.add('over');
+}));
+dropper.addEventListener('dragleave', (e) => {
+  if (dropper.contains(e.relatedTarget)) return;
+  dropper.classList.remove('over');
+});
+dropper.addEventListener('drop', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  dropper.classList.remove('over');
+});
+// 拖到列表以外时也要拦下默认行为，否则 WebView 会直接打开被拖入的文件
+['dragover', 'drop'].forEach((ev) => document.addEventListener(ev, (e) => {
+  if (!dropper.contains(e.target)) e.preventDefault();
+}));
+
+// pywebview 原生拖入：Python 侧拿到完整路径后回传到这里（普通浏览器拿不到本地路径）
+window.__lyricDrop = (paths) => {
+  if ($('lyricModal').hidden) return;
+  importLyricPaths(paths);
+};
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('updateModal').hidden) {
+    closeUpdateModal();
+    return;
+  }
+  if (!$('conflictModal').hidden) {
+    conflictPaths = [];
+    $('conflictModal').hidden = true;
+    return;
+  }
+  if (!$('lyricModal').hidden) $('lyricModal').hidden = true;
 });
 
 /* ---------- 启动 ---------- */
@@ -913,6 +1214,7 @@ async function onApiReady() {
     await refresh();
     await loadFonts(S.font_family);
     syncUI(S);
+    autoCheckUpdate();
   } else {
     await refresh();
   }

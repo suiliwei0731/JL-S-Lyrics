@@ -6,8 +6,11 @@ import logging
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import urllib.request
+import webbrowser
 
 from app_paths import (
     BUNDLE_DIR,
@@ -15,6 +18,7 @@ from app_paths import (
     CONFIG_PATH,
     DATA_DIR,
     IS_FROZEN,
+    LYRIC_DIR,
     STATE_PATH,
     WORKER_LOG,
 )
@@ -22,6 +26,7 @@ from players import PLAYERS
 
 from core import config, ipc
 from core.config import DEFAULTS
+from lyrics import custom_dir
 from ui import screen_pick
 from ui.window import drag_window_loop, list_installed_fonts, window_handle
 from _version import VERSION
@@ -37,6 +42,32 @@ LAYOUT_MODES = {
     "fan-right-1": ("fan", "right", 1),
     "letter-left-2": ("letter", "left", 2),
 }
+
+
+# 版本清单地址：放 Gitee，国内可直连（GitHub 无代理时访问不到）。
+# 清单格式：{"version": "1.0.5", "url": "<安装包地址>", "notes": "<更新说明>"}
+UPDATE_SOURCES = (
+    "https://gitee.com/suiliwei0731/jl-s-update/raw/master/version.json",
+)
+
+# 新版本安装包下载目录，以及覆盖安装时先关掉的进程名（与 installer.nsi 一致）
+UPDATE_DIR = os.path.join(tempfile.gettempdir(), "JL-S-update")
+APP_EXE_NAME = "简流个性化歌词控制台.exe"
+OVERLAY_EXE_NAME = "简流个性化歌词窗口.exe"
+
+
+def _version_key(text):
+    """把 "1.0.4" 这类版本号转成可比较的元组，非数字段按 0 处理。"""
+    parts = []
+    for seg in str(text or "").strip().lstrip("vV").split("."):
+        digits = ""
+        for ch in seg:
+            if ch.isdigit():
+                digits += ch
+            else:
+                break
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts) if parts else (0,)
 
 
 class Api:
@@ -57,6 +88,9 @@ class Api:
         self._worker = None
         self._worker_lock = threading.Lock()
         self._dragging = False
+        # 更新包下载进度：state = idle / downloading / ready / error
+        self._update = {"state": "idle", "percent": 0, "error": ""}
+        self._update_lock = threading.Lock()
         self._spawn_worker()
         threading.Thread(target=self._watchdog, daemon=True).start()
         atexit.register(self._kill_worker)
@@ -358,6 +392,273 @@ class Api:
     def refresh_lyrics(self):
         self._send_cmd({"action": "refresh"})
         return "ok"
+
+    def check_update(self):
+        """检测更新：读取远端版本清单，与本地 VERSION 比较。
+
+        全部源都失败时返回 error，由控制台提示「检查失败」——不能当成已是最新，
+        否则断网会被误报成「当前为最新版本」。
+        """
+        for url in UPDATE_SOURCES:
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "JL-S-Lyrics"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                latest = str(data.get("version", "")).strip()
+            except Exception:
+                logger.info("check_update 版本清单不可用：%s", url, exc_info=True)
+                continue
+            if not latest:
+                continue
+            return json.dumps(
+                {
+                    "has_update": _version_key(latest) > _version_key(VERSION),
+                    "current": VERSION,
+                    "latest": latest,
+                    "url": str(data.get("url", "")),
+                    "notes": str(data.get("notes", "")),
+                },
+                ensure_ascii=False,
+            )
+        return json.dumps(
+            {
+                "has_update": False,
+                "current": VERSION,
+                "latest": "",
+                "url": "",
+                "notes": "",
+                "error": "network",
+            },
+            ensure_ascii=False,
+        )
+
+    def open_url(self, url):
+        """用系统默认浏览器打开链接（更新下载页），只放行 http/https。"""
+        target = str(url or "").strip()
+        if not target.lower().startswith(("http://", "https://")):
+            return "ok"
+        try:
+            webbrowser.open(target)
+        except Exception:
+            logger.exception("open_url 失败")
+        return "ok"
+
+    # ---------- 更新：记忆跳过版本 + 下载覆盖安装 ----------
+    def skip_version(self, ver):
+        """记住用户选择「跳过此版本」的版本号，之后同一版本不再主动提示。"""
+        return self._set_clamped("skipped_version", str(ver or "").strip())
+
+    def start_update(self, url):
+        """后台下载新版本安装包，完成后由独立脚本覆盖安装并重启。
+
+        主程序无法覆盖正在运行的自身（worker、浮窗同属这些 exe），
+        所以只负责下载，真正的结束进程 / 静默安装 / 重启交给 apply_update.cmd。
+        """
+        if not IS_FROZEN:
+            return json.dumps({"error": "dev"}, ensure_ascii=False)
+        target = str(url or "").strip()
+        if not target.lower().startswith(("http://", "https://")):
+            return json.dumps({"error": "url"}, ensure_ascii=False)
+        with self._update_lock:
+            if self._update.get("state") == "downloading":
+                return json.dumps({"ok": True}, ensure_ascii=False)
+            self._update = {"state": "downloading", "percent": 0, "error": ""}
+        threading.Thread(target=self._download_update, args=(target,), daemon=True).start()
+        return json.dumps({"ok": True}, ensure_ascii=False)
+
+    def get_update_progress(self):
+        """下载进度：state = idle / downloading / ready / error。"""
+        with self._update_lock:
+            return json.dumps(self._update, ensure_ascii=False)
+
+    def _download_update(self, url):
+        try:
+            os.makedirs(UPDATE_DIR, exist_ok=True)
+            name = os.path.basename(url.split("?")[0]) or "JL-S-PLT-Setup.exe"
+            installer = os.path.join(UPDATE_DIR, name)
+            req = urllib.request.Request(url, headers={"User-Agent": "JL-S-Lyrics"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                total = int(resp.headers.get("Content-Length") or 0)
+                got = 0
+                part = installer + ".part"
+                with open(part, "wb") as f:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        got += len(chunk)
+                        if total:
+                            with self._update_lock:
+                                # 留 1% 给收尾，避免卡在 100% 却没装
+                                self._update["percent"] = min(99, int(got * 100 / total))
+                os.replace(part, installer)
+        except Exception:
+            logger.exception("更新包下载失败")
+            with self._update_lock:
+                self._update.update(state="error", error="下载失败，请检查网络后重试。")
+            return
+        try:
+            self._spawn_updater(installer)
+        except Exception:
+            logger.exception("更新脚本启动失败")
+            with self._update_lock:
+                self._update.update(state="error", error="无法启动更新，请手动下载安装。")
+            return
+        with self._update_lock:
+            self._update.update(state="ready", percent=100)
+
+    def _spawn_updater(self, installer):
+        """写批处理脚本并脱离启动：它等本进程退出后静默安装并重启新版本。
+
+        脚本含中文路径，必须按系统 ANSI 编码写，否则 cmd 读到乱码会启动不了程序。
+        """
+        exe = sys.executable
+        app_path = os.path.join(os.path.dirname(exe), APP_EXE_NAME)
+        script = os.path.join(UPDATE_DIR, "apply_update.cmd")
+        lines = [
+            "@echo off",
+            # 等本进程退出（ping 代替 timeout：脱离控制台后 timeout 不可用）
+            "ping -n 3 127.0.0.1 >nul",
+            f'taskkill /F /IM "{APP_EXE_NAME}" >nul 2>&1',
+            f'taskkill /F /IM "{OVERLAY_EXE_NAME}" >nul 2>&1',
+            "ping -n 2 127.0.0.1 >nul",
+            f'start "" /wait "{installer}" /S',
+            f'start "" "{app_path}"',
+            # 同一行内删脚本再退出：cmd 不会再回头读已被删掉的文件
+            'del "%~f0" & exit',
+        ]
+        with open(script, "w", encoding="mbcs", newline="\r\n") as f:
+            f.write("\n".join(lines))
+        subprocess.Popen(
+            ["cmd", "/c", script],
+            creationflags=subprocess.DETACHED_PROCESS
+            | subprocess.CREATE_NEW_PROCESS_GROUP,
+            close_fds=True,
+        )
+        logger.info("更新脚本已启动：%s", script)
+
+    # ---------- 本地歌词目录 ----------
+    def _lyrics_dir_state(self):
+        """自定义歌词目录当前状态：路径、是否默认位置、歌词文件列表。"""
+        cur = custom_dir.dir_path()
+        return {
+            "dir": cur,
+            "default": LYRIC_DIR,
+            "is_default": os.path.normcase(cur) == os.path.normcase(LYRIC_DIR),
+            "files": custom_dir.list_files(),
+        }
+
+    def get_lyrics_dir(self):
+        """读取当前自定义歌词目录与其中的歌词文件。"""
+        try:
+            custom_dir.ensure_dir()
+            return json.dumps(self._lyrics_dir_state(), ensure_ascii=False)
+        except Exception:
+            logger.exception("get_lyrics_dir 失败")
+            return json.dumps(
+                {"dir": "", "default": LYRIC_DIR, "is_default": True, "files": []},
+                ensure_ascii=False,
+            )
+
+    def set_lyrics_dir(self, path):
+        """设置自定义歌词目录；空串表示恢复默认位置。"""
+        path = str(path or "").strip()
+        if path and not os.path.isdir(path):
+            return json.dumps({"error": "目录不存在"}, ensure_ascii=False)
+        self._set("local_lyric_dir", path)
+        custom_dir.ensure_dir()
+        return self.get_lyrics_dir()
+
+    def pick_lyrics_dir(self):
+        """弹出文件夹选择框切换自定义歌词目录；取消则保持原值。"""
+        w = self._console_window
+        if w is None:
+            return self.get_lyrics_dir()
+        try:
+            import webview
+
+            picked = w.create_file_dialog(
+                webview.FileDialog.FOLDER, directory=custom_dir.ensure_dir()
+            )
+        except Exception:
+            logger.exception("pick_lyrics_dir 失败")
+            return self.get_lyrics_dir()
+        if not picked:
+            return self.get_lyrics_dir()
+        path = picked[0] if isinstance(picked, (list, tuple)) else str(picked)
+        self._set("local_lyric_dir", path)
+        return self.get_lyrics_dir()
+
+    def open_lyrics_dir(self):
+        """在资源管理器中打开自定义歌词目录。"""
+        try:
+            os.startfile(custom_dir.ensure_dir())
+        except Exception:
+            logger.exception("open_lyrics_dir 失败")
+        return "ok"
+
+    def import_lyrics(self, paths, overwrite=False):
+        """把歌词文件复制进自定义目录，返回 {copied, skipped, conflicts, errors}。"""
+        paths = [str(p) for p in (paths or [])]
+        try:
+            out = custom_dir.import_files(paths, overwrite=bool(overwrite))
+        except Exception:
+            logger.exception("import_lyrics 失败")
+            out = {"copied": [], "skipped": [], "conflicts": [], "errors": paths}
+        out["paths"] = paths
+        out.update(self._lyrics_dir_state())
+        return json.dumps(out, ensure_ascii=False)
+
+    def pick_lyrics_files(self, overwrite=False):
+        """弹出文件选择框，把选中的歌词文件导入自定义目录。"""
+        w = self._console_window
+        if w is None:
+            return self.import_lyrics([], overwrite)
+        try:
+            import webview
+
+            picked = w.create_file_dialog(
+                webview.FileDialog.OPEN,
+                directory=custom_dir.ensure_dir(),
+                allow_multiple=True,
+                file_types=("歌词文件 (*.lrc;*.krc;*.qrc)",),
+            )
+        except Exception:
+            logger.exception("pick_lyrics_files 失败")
+            return self.import_lyrics([], overwrite)
+        return self.import_lyrics(list(picked or []), overwrite)
+
+    def attach_lyric_drop(self):
+        """窗口加载完成后，给歌词列表注册原生文件拖入（能拿到完整路径）。"""
+        w = self._console_window
+        if w is None:
+            return
+        try:
+            from webview.dom import DOMEventHandler
+
+            el = w.dom.get_element("#lyricDropper")
+            if el is None:
+                return
+            el.on(
+                "drop",
+                DOMEventHandler(self._on_lyric_drop, prevent_default=True),
+            )
+        except Exception:
+            logger.exception("注册歌词拖入失败")
+
+    def _on_lyric_drop(self, event):
+        """原生拖入回调：把完整路径转给页面，由页面走导入接口。"""
+        files = ((event or {}).get("dataTransfer") or {}).get("files") or []
+        paths = [f.get("pywebviewFullPath") for f in files if f.get("pywebviewFullPath")]
+        w = self._console_window
+        if not paths or w is None:
+            return
+        payload = json.dumps(paths, ensure_ascii=False)
+        try:
+            w.evaluate_js(f"window.__lyricDrop && window.__lyricDrop({payload})")
+        except Exception:
+            logger.exception("转发拖入路径失败")
 
     def _send_cmd(self, cmd):
         try:

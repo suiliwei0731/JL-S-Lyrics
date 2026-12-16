@@ -75,6 +75,7 @@ def test_clamp_letter_rows():
 def test_clamp_raw_passthrough():
     assert config.clamp("font_family", "任意字体") == "任意字体"
     assert config.clamp("cur_color", "#not-a-color-but-raw") == "#not-a-color-but-raw"
+    assert config.clamp("skipped_version", "1.0.5") == "1.0.5"
 
 
 def test_clamp_unknown_key_returns_value():

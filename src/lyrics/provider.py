@@ -7,15 +7,27 @@ import re
 import time
 
 from app_paths import CACHE_DIR
-from lyrics.local_sources import (
-    LOCAL_LYRIC_WAIT_S, _kugou_lyric_dirs, _local_krc_lines, _local_qrc_lines, _qq_lyric_dirs,
-)
+from lyrics import custom_dir, soda_cache
+from lyrics.local_sources import _kugou_lyric_dirs, _local_krc_lines, _local_qrc_lines, _qq_lyric_dirs
 from lyrics.online_sources import (
     _kugou_fetch, _pick_best, _qq_online_fetch, _resolve_artist, _search_api,
 )
 from lyrics.parsing import parse_lrc
+from players import get_player
 
 logger = logging.getLogger("lyric")
+
+# 本地歌词缓存：id -> (取词函数, source 标签, 目录探测函数)
+_LOCAL_SOURCES = {
+    "kugou": (lambda title, artist, dur: _local_krc_lines(title, artist), "kugou-local", _kugou_lyric_dirs),
+    "qq": (lambda title, artist, dur: _local_qrc_lines(title, artist, dur), "qq-local", _qq_lyric_dirs),
+    "soda": (lambda title, artist, dur: soda_cache.lines_for(title, artist, dur), "soda-local", soda_cache.available),
+}
+# 在线歌词接口：id -> (取词函数, source 标签)
+_ONLINE_SOURCES = {
+    "kugou": (lambda title, artist, dur: _kugou_fetch(artist, title, dur), "kugou"),
+    "qq": (lambda title, artist, dur: _qq_online_fetch(artist, title, dur), "qq-online"),
+}
 
 
 def _sanitize(name):
@@ -36,8 +48,9 @@ class LyricProvider:
     def get(self, title, artist, duration_s=None, force_refresh=False, prefer=None):
         """返回 lines 列表；无歌词返回 []。
 
-        prefer 为播放器 id（kugou / qq），决定先扫哪种本地歌词缓存。
-        首次查询会为本地歌词轮询等待 LOCAL_LYRIC_WAIT_S，尽量拿到逐字歌词。
+        prefer 为播放器 id，歌词线路（本地优先还是在线优先、用哪几家的缓存与接口）
+        由 players.py 注册表的 lyric_* 字段决定。
+        本地优先的播放器首次查询会按 lyric_local_wait_s 轮询等待，尽量拿到逐字歌词。
         """
         if not title:
             return []
@@ -58,22 +71,33 @@ class LyricProvider:
             except Exception:
                 pass
 
+        plan = get_player(prefer)
+
+        # 0) 自定义歌词目录优先级最高：用户手动放入的歌词永远先看，
+        #    命中即用，避免被旧的在线/本地缓存挡住。
+        custom = custom_dir.lines_for(title, artist, duration_s)
+        if custom and any(ln.get("text") for ln in custom):
+            self._cache[key] = custom
+            return custom
+
+        # 本地缓存已是「本地优先」播放器能拿到的最强结果，直接复用；
+        # 「在线优先」的播放器（如历史上配置过的）也直接复用任意缓存，避免每次重跑在线接口。
         if cached is not None and (cached_source.endswith("-local")
-                                   or prefer not in ("kugou", "qq")):
+                                   or not plan["lyric_local_first"]):
             self._cache[key] = cached
             return cached
 
-        wait_s = 0.0 if key in self._waited else LOCAL_LYRIC_WAIT_S
+        wait_s = 0.0 if key in self._waited else plan["lyric_local_wait_s"]
         self._waited.add(key)
 
         if cached is not None:
             # 缓存来自在线（整行 LRC）：播放器可能刚把本地歌词下载完，先给本地一次机会
-            lines, source = self._local_only(title, artist, duration_s, prefer, wait_s)
+            lines, source = self._local_chain(plan, title, artist, duration_s, wait_s)
             if not lines:
                 self._cache[key] = cached
                 return cached
         else:
-            # 1) 先用媒体信息里的歌手查：本地歌词（带等待）→ 本播放器在线 → lrclib
+            # 1) 先用媒体信息里的歌手查：按注册表线路走本地 / 在线 → lrclib
             lines, source = self._attempt(title, artist, duration_s, prefer, wait_s)
 
         # 2) 歌手为空/查不到时，按歌名+时长反查歌手后重试一次
@@ -98,18 +122,13 @@ class LyricProvider:
         self._cache[key] = None
         return []
 
-    def _local_only(self, title, artist, duration_s, prefer=None, wait_s=0.0):
-        """只查当前播放器的本地歌词；首次未命中时在 wait_s 秒内轮询等下载完成。"""
-        if prefer == "qq":
-            fetch, source = (lambda: _local_qrc_lines(title, artist, duration_s)), "qq-local"
-            has_dir = bool(_qq_lyric_dirs())
-        else:
-            fetch, source = (lambda: _local_krc_lines(title, artist)), "kugou-local"
-            has_dir = bool(_kugou_lyric_dirs())
-        deadline = time.time() + (max(wait_s, 0.0) if has_dir else 0.0)
+    def _local_lines(self, lid, title, artist, duration_s, wait_s=0.0):
+        """借某个客户端的本地歌词缓存；首次未命中时在其歌词目录存在的前提下轮询等 wait_s 秒。"""
+        fetch, source, has_dirs = _LOCAL_SOURCES[lid]
+        deadline = time.time() + (max(wait_s, 0.0) if has_dirs() else 0.0)
         waited = False
         while True:
-            got = fetch()
+            got = fetch(title, artist, duration_s)
             if got and any(ln.get("text") for ln in got):
                 return got, source
             if time.time() >= deadline:
@@ -120,30 +139,43 @@ class LyricProvider:
             logger.info("本地歌词 %.0fs 内未就绪：%s", max(wait_s, 0.0), title)
         return None, ""
 
+    def _local_chain(self, plan, title, artist, duration_s, wait_s=0.0):
+        """按注册表顺序借本地缓存；wait_s 只作用于第一项（本播放器自己的缓存）。"""
+        for i, lid in enumerate(plan["lyric_local"]):
+            got, source = self._local_lines(lid, title, artist, duration_s, wait_s if i == 0 else 0.0)
+            if got:
+                return got, source
+        return None, ""
+
     def _attempt(self, title, artist, duration_s, prefer=None, local_wait=0.0):
-        """一次查询：只走当前播放器自己的线路，最后统一用 lrclib 兜底。
+        """一次查询：本播放器自身的缓存 / 在线接口，最后统一用 lrclib 兜底。
 
-        酷狗：本地 KRC → 酷狗在线 KRC
-        QQ  ：本地 QRC → QQ 在线歌词
+        自定义歌词目录已在 get() 里前置处理，这里不再重复。
+        酷狗：本地 KRC → 酷狗在线
+        QQ  ：本地 QRC → QQ 在线
+        汽水：汽水缓存（entries.db）→ 无在线接口 → lrclib
         """
-        got, source = self._local_only(title, artist, duration_s, prefer, local_wait)
-        if got:
-            return got, source
+        plan = get_player(prefer)
 
-        if prefer == "qq":
+        if plan["lyric_local_first"]:
+            got, source = self._local_chain(plan, title, artist, duration_s, local_wait)
+            if got:
+                return got, source
+
+        for oid in plan["lyric_online"]:
+            fetch, source = _ONLINE_SOURCES[oid]
             try:
-                got = _qq_online_fetch(artist, title, duration_s)
+                got = fetch(title, artist, duration_s)
                 if got and any(ln.get("text") for ln in got):
-                    return got, "qq-online"
+                    return got, source
             except Exception:
-                logger.exception("QQ 在线歌词失败 %s - %s", artist, title)
-        else:
-            try:
-                got = _kugou_fetch(artist, title, duration_s)
-                if got and any(ln.get("text") for ln in got):
-                    return got, "kugou"
-            except Exception:
-                logger.exception("酷狗歌词失败 %s - %s", artist, title)
+                logger.exception("%s 在线歌词失败 %s - %s", oid, artist, title)
+
+        if not plan["lyric_local_first"]:
+            got, source = self._local_chain(plan, title, artist, duration_s, 0.0)
+            if got:
+                return got, source
+
         try:
             results = _search_api(artist, title)
             best = _pick_best(results, duration_s)
