@@ -5,5 +5,10 @@ uiautomation==2.0.29
 comtypes==1.5.0
 winsdk==1.0.0b10
 
+# 酷我进度（回环音频 + 本地缓存频谱匹配）
+numpy==2.5.5
+soundfile==0.14.0
+PyAudioWPatch==0.2.12.9
+
 # 打包依赖
 pyinstaller==6.22.3

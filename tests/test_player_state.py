@@ -11,10 +11,26 @@ _parse_window_track = player_state._parse_window_track
 
 KUGOU = {"brand": "酷狗音乐", "artist_first": True}
 QQ = {"brand": "QQ音乐", "artist_first": False}
+KUWO = {"brand": "酷我音乐", "artist_first": False, "title_sep": "-"}
 
 
 def test_parse_kugou_window_title_strips_brand_artist_first():
     assert _parse_window_track("花粥 - 早起歌 - 酷狗音乐", KUGOU) == ("早起歌", "花粥")
+
+
+def test_parse_kuwo_window_title_no_space_artist_last():
+    """酷我标题形如「歌名-歌手-酷我音乐」，无空格且歌手在后。"""
+    assert _parse_window_track("爱情的索嗨 (酱嗨版)-刀酱-酷我音乐 ", KUWO) == (
+        "爱情的索嗨 (酱嗨版)", "刀酱")
+
+
+def test_parse_kuwo_title_containing_separator_keeps_full_name():
+    """歌名本身含「-」时按末尾分隔符切分，歌手取最后一段。"""
+    assert _parse_window_track("A-B-C-歌手-酷我音乐", KUWO) == ("A-B-C", "歌手")
+
+
+def test_parse_kuwo_window_title_only_brand():
+    assert _parse_window_track("酷我音乐", KUWO) == ("", "")
 
 
 def test_parse_qq_window_title_title_first():

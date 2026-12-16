@@ -5,7 +5,7 @@
 产物为 dist/简流个性化歌词控制台/简流个性化歌词控制台.exe，再由 build/installer.nsi 打成安装包。
 """
 import os
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules, collect_data_files
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 SRC = os.path.join(ROOT, "src")
@@ -23,6 +23,16 @@ for pkg in ("winsdk", "uiautomation", "comtypes"):
 
 # comtypes 运行时按名字导入生成的类型库模块（UIAutomationClient 等）
 hiddenimports += collect_submodules("comtypes.gen")
+
+# 酷我进度：numpy 在 player/audio_progress.py 里延迟导入，静态分析看不到；
+# soundfile 需要自带 libsndfile，PyAudioWPatch 需要其顶层扩展模块 _portaudiowpatch。
+datas += collect_data_files("_soundfile_data")
+hiddenimports += [
+    "numpy", "numpy.fft",
+    "soundfile", "_soundfile", "_soundfile_data",
+    "cffi", "_cffi_backend",
+    "pyaudiowpatch", "_portaudiowpatch",
+]
 
 a = Analysis(
     [os.path.join(SRC, "app.py")],

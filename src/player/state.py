@@ -90,6 +90,7 @@ def _parse_window_track(window_text, player):
     """按播放器配置从主窗口标题解析 (title, artist)。
 
     酷狗：“花粥 - 早起歌 - 酷狗音乐” → (“早起歌”, “花粥”)；
+    酷我：“歌名-歌手-酷我音乐”（分隔符无空格，歌手在后）；
     QQ：标题通常是“歌名 - 歌手”，作为 GSMTC 缺失时的兜底。
     解析失败返回空字符串，调用方回退到 GSMTC。
     """
@@ -100,9 +101,15 @@ def _parse_window_track(window_text, player):
     brand = player["brand"]
     if brand and brand in text:
         text = text.replace(brand, "").strip(" -–—")
-    if " - " not in text:
+    sep = player.get("title_sep", " - ")
+    if sep not in text:
         return "", ""
-    first, second = text.split(" - ", 1)
+    # 歌手在标题的前半（酷狗）时从首个分隔符切分，否则从末尾切分，
+    # 这样歌名里含分隔符也不会切错。
+    if player.get("artist_first"):
+        first, second = text.split(sep, 1)
+    else:
+        first, second = text.rsplit(sep, 1)
     first, second = first.strip(), second.strip()
     if not first or not second:
         return "", ""
@@ -152,6 +159,11 @@ class PlayerState:
         self.player = get_player(player_id)
         self.provider = LyricProvider()
         self.lock = threading.Lock()
+        # 酷我没有 GSMTC / UIA 进度，进度来自回环音频与本地缓存的频谱匹配
+        self._audio = None
+        if self.player.get("progress") == "audio":
+            from player.audio_progress import AudioProgress
+            self._audio = AudioProgress(self.player.get("audio_cache") or ())
         self.title = ""
         self.artist = ""
         self.playing = False
@@ -222,11 +234,15 @@ class PlayerState:
 
     # ---------- 公共接口 ----------
     def start(self):
+        if self._audio is not None:
+            self._audio.start()
         self._thread = threading.Thread(target=self._run_loop, daemon=True)
         self._thread.start()
 
     def stop(self):
         self._stop = True
+        if self._audio is not None:
+            self._audio.stop()
 
     def refresh_lyrics(self, force=False):
         with self.lock:
@@ -471,6 +487,14 @@ class PlayerState:
                         self._btn = None  # 句柄失效，下一拍重查
             except Exception:
                 pass
+
+        # 1b) 酷我：进度/时长/播放状态都来自回环音频匹配（独立线程，此处只取最新值）
+        if self._audio is not None:
+            a = self._audio.read()
+            if a is not None:
+                u_pos_ms = a["pos_ms"]
+                u_dur_ms = a["dur_ms"]
+                u_playing = a["playing"]
 
         # 2) GSMTC：QQ 必读；酷狗有窗口标题时跳过，避免拖慢切歌
         g_title = g_artist = g_album = ""

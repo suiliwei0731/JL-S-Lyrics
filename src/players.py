@@ -6,9 +6,11 @@
 新增播放器只需在 PLAYERS 里补一项。
 
 - title_source=window：优先读客户端窗口标题里的「歌手 - 歌名」（酷狗）
-- title_source=gsmtc ：优先读 GSMTC 元数据（QQ 音乐）
+- title_source=gsmtc ：优先读 GSMTC 元数据（QQ 音乐 / 汽水音乐）
+- title_sep          ：窗口标题里分隔歌名与歌手的字符串，默认「 - 」（酷我无空格）
 - progress=uia        ：用 UIA 进度条，精度最高（酷狗）
-- progress=gsmtc      ：用 GSMTC timeline，QQ 音乐通用
+- progress=gsmtc      ：用 GSMTC timeline，QQ 音乐 / 汽水音乐通用
+- progress=audio      ：回环音频与本地缓存频谱匹配（酷我，见 player/audio_progress.py）
 
 歌词线路（lyrics/provider.py 按这里的顺序执行）：
 
@@ -66,6 +68,28 @@ PLAYERS = [
         # （%APPDATA%\SodaMusic\LunaCacheV2\entries.db，明文 KRC）：
         # 自定义目录 → 汽水缓存 → （无在线接口）→ lrclib 兜底。
         "lyric_local": ("soda",),
+        "lyric_online": (),
+        "lyric_local_first": True,
+        "lyric_local_wait_s": 0.0,
+    },
+    {
+        # 酷我 9.x 没有 GSMTC 会话，主窗口是 CEF 离屏渲染（UIA 无控件树），
+        # 进度改由「回环音频 ↔ 本地缓存」频谱匹配得到（progress=audio）。
+        # 主窗口标题形如「歌名-歌手-酷我音乐」，歌手在后、分隔符无空格。
+        "id": "kuwo",
+        "name": "酷我音乐",
+        "brand": "酷我音乐",
+        "proc": ("kwmusic", "kuwo"),
+        "aumid": ("kuwo",),
+        "title_source": "window",
+        "progress": "audio",
+        "audio_cache": (
+            r"%ProgramFiles(x86)%\kuwo\kuwomusic\*\bin\temp\KMusic",
+            r"%ProgramFiles%\kuwo\kuwomusic\*\bin\temp\KMusic",
+        ),
+        "artist_first": False,
+        "title_sep": "-",
+        "lyric_local": ("kuwo",),
         "lyric_online": (),
         "lyric_local_first": True,
         "lyric_local_wait_s": 0.0,

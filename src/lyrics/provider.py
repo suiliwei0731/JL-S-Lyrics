@@ -8,7 +8,10 @@ import time
 
 from app_paths import CACHE_DIR
 from lyrics import custom_dir, soda_cache
-from lyrics.local_sources import _kugou_lyric_dirs, _local_krc_lines, _local_qrc_lines, _qq_lyric_dirs
+from lyrics.local_sources import (
+    _kugou_lyric_dirs, _kuwo_available, _local_krc_lines, _local_kuwo_lines,
+    _local_qrc_lines, _qq_lyric_dirs,
+)
 from lyrics.online_sources import (
     _kugou_fetch, _pick_best, _qq_online_fetch, _resolve_artist, _search_api,
 )
@@ -19,6 +22,7 @@ logger = logging.getLogger("lyric")
 
 # 本地歌词缓存：id -> (取词函数, source 标签, 目录探测函数)
 _LOCAL_SOURCES = {
+    "kuwo": (_local_kuwo_lines, "kuwo-local", _kuwo_available),
     "kugou": (lambda title, artist, dur: _local_krc_lines(title, artist), "kugou-local", _kugou_lyric_dirs),
     "qq": (lambda title, artist, dur: _local_qrc_lines(title, artist, dur), "qq-local", _qq_lyric_dirs),
     "soda": (lambda title, artist, dur: soda_cache.lines_for(title, artist, dur), "soda-local", soda_cache.available),
