@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""在线歌词请求：酷狗 KRC、lrclib LRC、QQ 音乐 QRC/LRC。"""
+"""在线歌词请求：酷狗 KRC、lrclib LRC、QQ 音乐 QRC/LRC、网易云 LRC。"""
 import base64
 import json
 import re
 import urllib.parse
 import urllib.request
 
+import netease
 from lyrics.parsing import _decode_krc, _norm_key, parse_lrc
 from qrc_decoder import decrypt_qrc, parse_qrc
 
@@ -200,3 +201,26 @@ def _qq_online_fetch(artist, title, duration_s):
         return parse_qrc(decrypt_qrc(raw)) or None
     except Exception:
         return parse_lrc(raw.decode("utf-8", errors="ignore")) or None
+
+
+NETEASE_LYRIC_API = "https://music.163.com/api/song/lyric"
+
+
+def _netease_online_fetch(artist, title, duration_s):
+    """网易云在线歌词：先按歌名/歌手在本机歌曲库反查 songid，再取该 id 的 LRC。
+
+    客户端不缓存明文歌词，但 ``Library\\webdb.dat`` 里有正在播放（及历史）歌曲的
+    id，所以这里不用网易云的搜索接口（其 WEAPI 需要加密参数）。取不到返回 None。
+    """
+    song_id = netease.find_song_id(title, artist)
+    if not song_id:
+        return None
+    url = NETEASE_LYRIC_API + "?" + urllib.parse.urlencode(
+        {"id": song_id, "lv": 1, "kv": 1, "tv": -1})
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA, "Referer": "https://music.163.com/",
+    })
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    lrc = (data.get("lrc") or {}).get("lyric") or ""
+    return parse_lrc(lrc) if lrc else None

@@ -10,7 +10,10 @@
 - title_sep          ：窗口标题里分隔歌名与歌手的字符串，默认「 - 」（酷我无空格）
 - progress=uia        ：用 UIA 进度条，精度最高（酷狗）
 - progress=gsmtc      ：用 GSMTC timeline，QQ 音乐 / 汽水音乐通用
-- progress=audio      ：回环音频与本地缓存频谱匹配（酷我，见 player/audio_progress.py）
+- progress=audio      ：回环音频与本地缓存频谱匹配（酷我 / 网易云，
+  见 player/audio_progress.py）。audio_source 指定参考音频来源：
+  files 用 audio_cache 的 glob 找本地文件（酷我 ogg），netease 按歌名/歌手
+  在 webdb.dat 反查 songid 后解码缓存（见 player/netease_audio.py）。
 
 歌词线路（lyrics/provider.py 按这里的顺序执行）：
 
@@ -40,6 +43,25 @@ PLAYERS = [
         "lyric_online": ("kugou",),
         "lyric_local_first": True,
         "lyric_local_wait_s": 8.0,
+    },
+    {
+        # 网易云没有 GSMTC 会话（枚举为 0），主窗口标题形如「歌名 - 歌手」（不含品牌）。
+        # 进度用回环音频与本地缓存频谱匹配：由歌名/歌手在 Library\webdb.dat 反查 songid，
+        # 取 Cache\Cache\<songid>-320-*.uc，XOR 0xA3 解密后是 M4A/AAC，交给系统解码器
+        # 得到参考音频。歌词没有本地明文缓存，走网易云在线接口（同样用 songid）。
+        "id": "netease",
+        "name": "网易云音乐",
+        "brand": "网易云音乐",
+        "proc": ("cloudmusic",),
+        "aumid": ("netease", "cloudmusic"),
+        "title_source": "window",
+        "progress": "audio",
+        "audio_source": "netease",
+        "artist_first": False,
+        "lyric_local": (),
+        "lyric_online": ("netease",),
+        "lyric_local_first": False,
+        "lyric_local_wait_s": 0.0,
     },
     {
         "id": "qq",
@@ -83,6 +105,7 @@ PLAYERS = [
         "aumid": ("kuwo",),
         "title_source": "window",
         "progress": "audio",
+        "audio_source": "files",
         "audio_cache": (
             r"%ProgramFiles(x86)%\kuwo\kuwomusic\*\bin\temp\KMusic",
             r"%ProgramFiles%\kuwo\kuwomusic\*\bin\temp\KMusic",
