@@ -5,6 +5,7 @@ import os
 import re
 import time
 
+from lyrics.custom_dir import read_lines
 from lyrics.parsing import _decode_krc, _norm_key
 from qrc_decoder import decrypt_qrc, parse_qrc
 
@@ -12,6 +13,21 @@ logger = logging.getLogger("lyric")
 
 KRC_NAME_SUFFIX_RE = re.compile(r"-[0-9a-fA-F]{32}-\d+-\d+$")
 _local_index = {"stamp": None, "at": 0.0, "items": []}
+KUWO_LYRIC_DIR = r"C:\KwDownload\Lyric"
+
+
+def _kuwo_available():
+    return os.path.isdir(KUWO_LYRIC_DIR)
+
+
+def _local_kuwo_lines(title, artist, duration_s=None):
+    if not artist or not title:
+        return None
+    name = f"{artist}-{title}.lrc"
+    if re.search(r'[\\/:*?"<>|\x00-\x1f]', name):
+        return None
+    path = os.path.join(KUWO_LYRIC_DIR, name)
+    return read_lines(path) if os.path.isfile(path) else None
 
 
 def _registry_entry_path(item):
