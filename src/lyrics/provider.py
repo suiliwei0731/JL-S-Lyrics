@@ -13,7 +13,8 @@ from lyrics.local_sources import (
     _local_qrc_lines, _qq_lyric_dirs,
 )
 from lyrics.online_sources import (
-    _kugou_fetch, _pick_best, _qq_online_fetch, _resolve_artist, _search_api,
+    _kugou_fetch, _netease_online_fetch, _pick_best, _qq_online_fetch,
+    _resolve_artist, _search_api,
 )
 from lyrics.parsing import parse_lrc
 from players import get_player
@@ -31,6 +32,7 @@ _LOCAL_SOURCES = {
 _ONLINE_SOURCES = {
     "kugou": (lambda title, artist, dur: _kugou_fetch(artist, title, dur), "kugou"),
     "qq": (lambda title, artist, dur: _qq_online_fetch(artist, title, dur), "qq-online"),
+    "netease": (lambda title, artist, dur: _netease_online_fetch(artist, title, dur), "netease"),
 }
 
 

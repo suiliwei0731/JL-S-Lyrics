@@ -33,7 +33,7 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/core/config.py` | 配置默认值、字段校验、历史迁移、行型派生规则 |
 | `src/core/ipc.py` | JSON 读取与“临时文件 + fsync + os.replace”原子写 |
 | `src/core/logging_setup.py` | 控制台、浮窗、worker 日志配置与轮转 |
-| `src/players.py` | 酷狗、QQ 音乐、汽水音乐注册表与播放器差异配置（网易云已排查，暂不支持） |
+| `src/players.py` | 酷狗、网易云、QQ 音乐、汽水音乐、酷我的注册表与播放器差异配置（进度 / 歌词线路按这里的字段决定） |
 | `src/player/state.py` | 播放状态采样、进度锚点、切歌检测、歌词搜索触发 |
 | `src/player/worker.py` | 独立采集进程、命令处理、状态写盘、父进程守卫 |
 | `src/lyrics/` | 歌词线路编排（自定义目录 → 本播放器本地缓存 → 本播放器在线 → lrclib）与 KRC/QRC/LRC 解析 |

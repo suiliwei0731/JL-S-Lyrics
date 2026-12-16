@@ -1,16 +1,22 @@
 # -*- coding: utf-8 -*-
-"""酷我音乐进度来源：系统回环音频 + 本地缓存频谱匹配。
+"""音频回环进度来源：系统外放声音 + 本地缓存频谱匹配。
 
-酷我 9.x 既没有 GSMTC 会话（枚举为 0），主窗口又是 CEF 离屏渲染（UIA 无控件树），
-在「不注入、不读进程内存」的约束下没有现成的进度通道。它能提供的是两样东西：
+酷我 9.x / 网易云都没有 GSMTC 会话（枚举为 0），主窗口也不给可用的进度控件，
+在「不注入、不读进程内存」的约束下没有现成的进度通道。它们能提供的是两样东西：
 
-1. ``bin\\temp\\KMusic\\*.ogg``：当前歌曲的完整音频缓存，解出来就是总时长；
+1. 当前歌曲的完整音频缓存：解出来就是总时长与参考波形；
 2. 系统播放回环（WASAPI loopback）：正在播出的声音。
 
 把回环音频与缓存音频都转成频谱特征（STFT 幅度谱的分频带差分）后做互相关，
 就能定位「正在出声的片段」落在缓存里的绝对秒数。因为它是绝对匹配：
 seek 之后能重新定位，暂停时回环静音可据此判定。匹配放在独立线程里，
 避免拖住 player/state.py 0.5s 的采样节拍。
+
+参考音频由 players.py 的 ``audio_source`` 决定，两家的缓存形态不同：
+
+- ``files``  ：酷我 ``bin\\temp\\KMusic\\*.ogg``，取最新写入的一个，soundfile 直接读；
+- ``netease``：由歌名/歌手在 webdb.dat 反查 songid，取 ``Cache\\Cache\\<songid>-320-*.uc``，
+  解密解码见 player/netease_audio.py。
 
 局限性（实测结论）：整行歌词、无逐字；静音即判暂停，系统静音时会一并停住。
 """
@@ -91,15 +97,69 @@ def _latest_ogg(patterns):
     return newest
 
 
+class _FilesSource:
+    """参考音频来自播放器直接落盘的音频文件（酷我 KMusic/*.ogg）。
+
+    stamp 用路径 + 大小 + mtime：切歌就会换文件，同一首不会再解码。
+    """
+
+    def __init__(self, patterns):
+        self.patterns = tuple(patterns or ())
+
+    def stamp(self):
+        path = _latest_ogg(self.patterns)
+        if path is None:
+            return None
+        try:
+            stat = path.stat()
+        except OSError:
+            return None
+        return (str(path), stat.st_size, int(stat.st_mtime))
+
+    def load(self, sf):
+        path = _latest_ogg(self.patterns)
+        if path is None:
+            return None
+        return sf.read(str(path), always_2d=True, dtype="float32")
+
+
+class _NeteaseSource:
+    """参考音频由网易云缓存解码而来（见 player/netease_audio.py）。
+
+    stamp 就是 songid：歌名/歌手变了才会重新反查与解码。
+    """
+
+    def __init__(self, track):
+        self.track = track
+
+    def stamp(self):
+        import netease
+        title, artist = self.track()
+        song_id = netease.find_song_id(title, artist)
+        return song_id if netease.cache_uc_path(song_id) else None
+
+    def load(self, sf):
+        from player import netease_audio
+        title, artist = self.track()
+        return netease_audio.reference_wave(sf, title, artist)
+
+
+def _make_source(player, track):
+    if (player or {}).get("audio_source") == "netease":
+        return _NeteaseSource(track)
+    return _FilesSource((player or {}).get("audio_cache") or ())
+
+
 class AudioProgress:
     """后台线程维护「当前播放秒数」，供 player/state.py 采样。
 
-    cache_patterns：酷我音频缓存目录的 glob（可含环境变量），
-    例如 ``%ProgramFiles(x86)%\\kuwo\\kuwomusic\\*\\bin\\temp\\KMusic``。
+    player：players.py 的注册项，audio_source 决定参考音频来源，
+    未指定时按 files 处理（用 audio_cache 的 glob 找酷我 ogg）。
+    track ：返回当前 (歌名, 歌手) 的函数，供按歌定位缓存的来源使用。
     """
 
-    def __init__(self, cache_patterns):
-        self.cache_patterns = tuple(cache_patterns or ())
+    def __init__(self, player=None, track=None):
+        self._source = _make_source(player, track or (lambda: ("", "")))
         self.lock = threading.Lock()
         self._stop = False
         self._thread = None
@@ -161,11 +221,7 @@ class AudioProgress:
                     self._round(np, sf, stream, rate, channels)
 
     def _round(self, np, sf, stream, rate, channels):
-        path = _latest_ogg(self.cache_patterns)
-        if path is None:
-            time.sleep(WAIT_S)
-            return
-        if not self._ensure_reference(np, sf, path):
+        if not self._ensure_reference(np, sf):
             time.sleep(WAIT_S)
             return
         wave = self._capture(np, stream, rate, channels)
@@ -180,21 +236,22 @@ class AudioProgress:
         with self.lock:
             self._playing = np_ok
 
-    def _ensure_reference(self, np, sf, path):
-        """缓存换了歌曲就重新解码参考音频；返回是否已有可用参考。"""
-        try:
-            stat = path.stat()
-        except OSError:
+    def _ensure_reference(self, np, sf):
+        """缓存换了歌曲就重新载入参考音频；返回是否已有可用参考。"""
+        stamp = self._source.stamp()
+        if stamp is None:
             return False
-        stamp = (str(path), stat.st_size, int(stat.st_mtime))
         with self.lock:
             if self._ready and getattr(self, "_stamp", None) == stamp:
                 return True
         try:
-            wave, rate = sf.read(str(path), always_2d=True, dtype="float32")
+            loaded = self._source.load(sf)
         except Exception:
-            logger.debug("缓存尚未写完/无法解码: %s", path, exc_info=True)
+            logger.debug("参考音频载入失败", exc_info=True)
+            loaded = None
+        if not loaded:
             return False
+        wave, rate = loaded
         features = _features(np, wave, rate)
         if features is None or features.shape[0] < 8:
             return False
@@ -206,7 +263,7 @@ class AudioProgress:
             self._pos_s = 0.0
             self._playing = False
             self._ready = True
-        logger.info("载入酷我缓存 %s（%.1fs）", Path(path).name, duration)
+        logger.info("载入参考音频 %s（%.1fs）", stamp, duration)
         return True
 
     def _match(self, np, wave, rate):

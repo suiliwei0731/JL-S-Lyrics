@@ -12,8 +12,15 @@ from player import audio_progress as ap
 
 
 def test_read_returns_none_before_reference_loaded():
-    tracker = ap.AudioProgress(("不存在的目录",))
+    tracker = ap.AudioProgress({"audio_cache": ("不存在的目录",)})
     assert tracker.read() is None
+
+
+def test_make_source_selects_by_audio_source():
+    assert isinstance(ap._make_source({"audio_source": "netease"}, lambda: ("", "")),
+                      ap._NeteaseSource)
+    assert isinstance(ap._make_source({"audio_cache": ("x",)}, None), ap._FilesSource)
+    assert isinstance(ap._make_source(None, None), ap._FilesSource)
 
 
 def test_latest_ogg_picks_newest_and_missing_dir(tmp_path):

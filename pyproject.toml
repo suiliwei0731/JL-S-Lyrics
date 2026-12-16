@@ -6,7 +6,7 @@
 [project]
 name = "jl-s-lyrics"
 dynamic = ["version"]
-description = "简流个性化歌词工具 — 抖音直播伴侣实时歌词浮窗（酷狗 / QQ 音乐）"
+description = "简流个性化歌词工具 — 抖音直播伴侣实时歌词浮窗（酷狗 / 网易云 / QQ 音乐 / 汽水音乐 / 酷我）"
 requires-python = ">=3.12"
 
 # 项目不通过 pip 分发；以下配置仅让项目元数据复用应用版本号。

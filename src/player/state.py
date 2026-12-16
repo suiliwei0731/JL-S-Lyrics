@@ -159,11 +159,11 @@ class PlayerState:
         self.player = get_player(player_id)
         self.provider = LyricProvider()
         self.lock = threading.Lock()
-        # 酷我没有 GSMTC / UIA 进度，进度来自回环音频与本地缓存的频谱匹配
+        # 酷我 / 网易云没有 GSMTC 与 UIA 进度，进度来自回环音频与本地缓存的频谱匹配
         self._audio = None
         if self.player.get("progress") == "audio":
             from player.audio_progress import AudioProgress
-            self._audio = AudioProgress(self.player.get("audio_cache") or ())
+            self._audio = AudioProgress(self.player, lambda: (self.title, self.artist))
         self.title = ""
         self.artist = ""
         self.playing = False
@@ -348,8 +348,9 @@ class PlayerState:
         if not proc_hit and not text_hit:
             return -1
         if self.player["title_source"] == "window":
-            # 酷狗：优先带「歌手 - 歌名 - 酷狗音乐」的主窗口
-            if brand in text and " - " in text:
+            # 酷狗「歌手 - 歌名 - 酷狗音乐」、网易云「歌名 - 歌手」都带主窗口歌曲标题；
+            # 酷我是「歌名-歌手-酷我音乐」（分隔符无空格），另有品牌兜底。
+            if " - " in text:
                 return 3
             if brand in text or uia_name.startswith(brand):
                 return 2
