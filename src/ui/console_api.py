@@ -304,6 +304,14 @@ class Api:
             self._set("next_rows", 0)
         return "ok"
 
+    def set_layout_zone(self, zone):
+        """布局页的模式选择（基础 / 动效），越界值由字段规则拒绝。"""
+        return self._set_clamped("layout_zone", zone)
+
+    def set_motion_effect(self, eid):
+        """记录动效模式选中的动效 id。"""
+        return self._set_clamped("motion_effect", eid)
+
     def set_karaoke_color(self, v):
         return self._set_clamped("karaoke_color", v)
 

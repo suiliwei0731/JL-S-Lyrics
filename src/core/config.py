@@ -43,9 +43,39 @@ DEFAULTS = {
     "scroll_anim": True,
     "letter_rows": 2,
     "letter_offset": 200,
+    # 布局页的模式与动效选择：基础模式用上面的 lyric_mode/align/letter_rows 记录，
+    # 动效模式记在 motion_effect，两边互不覆盖
+    "layout_zone": "basic",
+    "motion_effect": "luminous-melody",
     "local_lyric_dir": "",
     "skipped_version": "",
 }
+
+# 动效注册表：id → 前端页面与固定窗口尺寸。
+# 每套动效独立一套代码放在 frontend/motion/<id>/ 下，互不耦合；
+# 动效模式下窗口尺寸、全部布局参数与背景（恒为透明）都由特效固定，只开放字体，
+# 鼠标穿透与窗口置顶仍可调。新增动效时在此登记，并在 frontend/console.html 加一张对应卡片。
+MOTION_EFFECTS = {
+    "luminous-melody": {
+        "page": "motion/luminous-melody/index.html",
+        "size": (672, 378),
+    },
+    "cloud-brocade": {
+        "page": "motion/cloud-brocade/index.html",
+        "size": (672, 252),
+    },
+}
+
+
+def motion_effect_spec(cfg):
+    """动效模式下返回 (页面相对路径, 固定窗口尺寸)；基础模式返回 (None, None)。"""
+    if cfg.get("layout_zone") != "motion":
+        return None, None
+    spec = MOTION_EFFECTS.get(str(cfg.get("motion_effect") or ""))
+    if not spec:
+        return None, None
+    return spec["page"], spec["size"]
+
 
 # 6 位十六进制颜色
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -103,6 +133,9 @@ FIELD_RULES = {
     "scroll_anim": ("bool",),
     "letter_rows": ("letter_rows",),
     "letter_offset": ("int", 0, 600),
+    "layout_zone": ("enum", ("basic", "motion")),
+    # 动效 id 取自 MOTION_EFFECTS，新增动效只需在注册表里加一项
+    "motion_effect": ("enum", tuple(MOTION_EFFECTS)),
     "local_lyric_dir": ("raw",),
     "skipped_version": ("raw",),
 }

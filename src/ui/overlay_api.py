@@ -2,19 +2,25 @@
 """浮窗 JS Api：状态聚合、行型派生、鼠标模式切换、窗口尺寸。"""
 import ctypes
 import json
+import logging
+import os
 import threading
+from pathlib import Path
 
-from app_paths import STATE_PATH
+from app_paths import FRONTEND_DIR, STATE_PATH
 
 from core import config, ipc
 from core.config import DEFAULTS
 from ui.window import (
     _apply_overlay_mode,
+    _find_webview,
     drag_window_loop,
     set_window_topmost,
     window_handle,
 )
 from _version import VERSION
+
+logger = logging.getLogger("overlay")
 
 
 class OverlayApi:
@@ -24,6 +30,7 @@ class OverlayApi:
         self._last_h = 300
         self._ct_applied = None  # 当前已应用的鼠标模式（None=尚未确定）
         self._tm_applied = None  # 当前已应用的置顶状态（None=尚未确定）
+        self._page_applied = None  # 当前已加载的页面（None=尚未确定）
         self._dragging = False
         self._cfg = dict(DEFAULTS)  # 缓存最后一次成功读取的配置
         self._state = {}  # 缓存最后一次成功读取的播放状态
@@ -77,6 +84,18 @@ class OverlayApi:
                 self._switch_topmost(tm)
         except Exception:
             pass
+        # 控制台切换布局模式 / 动效后，这里轮询到配置变化就换页面（含固定窗口尺寸）。
+        # 不重启浮窗进程，窗口位置保持不动。
+        try:
+            page, size = config.motion_effect_spec(out)
+            page = page or "overlay.html"
+            if self._page_applied is None:
+                self._page_applied = page
+            elif page != self._page_applied:
+                self._page_applied = page
+                self._switch_page(page, size)
+        except Exception:
+            pass
         out["overlay_open"] = True
         out["version"] = VERSION
         return json.dumps(out, ensure_ascii=False)
@@ -101,6 +120,36 @@ class OverlayApi:
         except Exception:
             pass
 
+    def _switch_page(self, page, size):
+        try:
+            from System import Action
+
+            self._window.native.BeginInvoke(
+                Action(lambda: self._do_switch_page(page, size))
+            )
+        except Exception:
+            pass
+
+    def _do_switch_page(self, page, size):
+        """在 UI 线程切页面：动效页先按特效的固定尺寸改窗口，再导航过去。
+
+        直接用 WebView2 的 Navigate，不走 evaluate_js——后者会在 UI 线程上
+        等自己的回调信号量，从 UI 线程调用会死锁。
+        """
+        try:
+            form = self._window.native
+            wv = _find_webview(form) if form is not None else None
+            if wv is None:
+                logger.warning("切换浮窗页面失败：未找到 WebView2 控件")
+                return
+            if size:
+                self._last_w, self._last_h = size
+                self._apply_overlay_size()
+            url = Path(os.path.join(FRONTEND_DIR, *page.split("/"))).as_uri()
+            wv.CoreWebView2.Navigate(url)
+        except Exception:
+            logger.exception("切换浮窗页面失败：%s", page)
+
     def _do_switch_mode(self, click_through):
         try:
             _apply_overlay_mode(self._window, click_through)
@@ -119,13 +168,17 @@ class OverlayApi:
             traceback.print_exc(file=_sys.stderr)
 
     def set_overlay_size(self, w, h, keep_right=False):
+        if self._window is None:
+            return "ok"
         try:
+            # 动效页尺寸由特效固定，页面侧一律不采纳：刚被切走的上一页（基础页）
+            # 还有延时尺寸调用在飞，放行会让切回动效后窗口保持上一页的高度。
+            if config.motion_effect_spec(self._cfg)[1]:
+                return "ok"
             h = max(50, min(1200, int(round(float(h)))))
             if w:
                 self._last_w = max(120, min(2000, int(round(float(w)))))
             self._last_h = h
-            if self._window is None:
-                return "ok"
             self._apply_overlay_size(keep_right)
         except Exception:
             pass

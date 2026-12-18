@@ -17,7 +17,7 @@ from pathlib import Path
 
 from app_paths import FRONTEND_DIR, CONFIG_PATH, WORKER_LOG
 
-from core import ipc
+from core import config, ipc
 from core.config import DEFAULTS
 from core.logging_setup import setup_logging
 from ui.console_api import Api
@@ -94,19 +94,30 @@ def run_overlay(parent_pid=None):
     threading.Thread(target=_parent_guard, daemon=True).start()
 
     saved = ipc.read_json(CONFIG_PATH)
-    click_through = bool((saved or {}).get("click_through", DEFAULTS.get("click_through")))
-    topmost = bool((saved or {}).get("topmost", DEFAULTS.get("topmost")))
+    cfg = dict(DEFAULTS)
+    if isinstance(saved, dict):
+        cfg.update(saved)
+    click_through = bool(cfg.get("click_through"))
+    topmost = bool(cfg.get("topmost"))
+
+    # 布局模式决定浮窗页面：基础模式是常规歌词页，动效模式是某套特效的独立页面，
+    # 且窗口尺寸由该特效固定（动效模式下不随内容变化）。
+    page, size = config.motion_effect_spec(cfg)
+    if page is None:
+        page, size = "overlay.html", (900, 300)
 
     api = OverlayApi()
     api._ct_applied = click_through
     api._tm_applied = topmost
-    url = Path(os.path.join(FRONTEND_DIR, "overlay.html")).as_uri()
+    api._page_applied = page
+    api._last_w, api._last_h = size
+    url = Path(os.path.join(FRONTEND_DIR, *page.split("/"))).as_uri()
 
     win = webview.create_window(
         "简流个性化歌词窗口",
         url,
-        width=900,
-        height=300,
+        width=size[0],
+        height=size[1],
         x=80,
         y=380,
         frameless=True,
@@ -120,6 +131,12 @@ def run_overlay(parent_pid=None):
         js_api=api,
     )
     api._window = win
+
+    # pywebview 在非 100% DPI 下创建出的窗口尺寸与请求值对不上（本机 150%：
+    # 请求 672×378 实际得到 658×341 CSS），而运行时切换尺寸走的是显式 SetWindowPos。
+    # 动效页尺寸由特效固定，这里在窗口显示后按同一路径拉齐，保证首帧就是设计尺寸。
+    if config.motion_effect_spec(cfg)[0]:
+        win.events.before_show += lambda: api._apply_overlay_size()
 
     _enable_true_transparency(win, click_through)
 

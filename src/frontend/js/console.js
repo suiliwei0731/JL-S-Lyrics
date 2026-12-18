@@ -20,6 +20,7 @@ const MOCK_STATE = {
   other_color: '#9a9a9a', other_size: 30,
   align: 'left', triangle: true, tri_size: 26, line_gap: 14,
   lyric_mode: 'parallel', letter_rows: 1, letter_offset: 200,
+  layout_zone: 'basic', motion_effect: 'luminous-melody',
   prev_rows: 1, next_rows: 2, scroll_speed: 0.45, offset_ms: 0,
   bg_color: '#00ff00', bg_mode: 'green', max_chars: 22,
   click_through: false, karaoke: false, karaoke_color: '#ff4d4d',
@@ -217,10 +218,14 @@ function layoutKey(s) {
   return 'parallel-' + (align === 'center' ? 'center' : (align === 'right' ? 'right' : 'left')) + '-1';
 }
 
-function applyFreeze(page, keys) {
+// 不适用的设置项整行置灰、禁止交互。hint 非空时替换默认的「不适用」角标
+// （动效模式用的是「动效固定」）。
+function applyFreeze(page, keys, hint) {
   document.querySelectorAll('.page[data-page="' + page + '"] .row[data-freeze]').forEach(row => {
     const locked = keys.includes(row.dataset.freeze);
     row.classList.toggle('is-locked', locked);
+    if (locked && hint) row.dataset.lockHint = hint;
+    else delete row.dataset.lockHint;
     row.querySelectorAll('input, button').forEach(el => {
       if (locked) {
         if (!el.disabled) { el.disabled = true; el.dataset.lockDisabled = '1'; }
@@ -234,6 +239,44 @@ function applyFreeze(page, keys) {
 
 function applyLayoutFreeze(key) {
   applyFreeze('layout', LAYOUT_FREEZE[key] || []);
+}
+
+/* ---------- 布局模式：基础 / 动效 ---------- */
+// 动效注册表：一个动效一套代码，落地时在此登记 id 与卡片（截图见 frontend/img/effects/）
+const MOTION_EFFECTS = ['luminous-melody', 'cloud-brocade'];
+
+// 动效模式下除字体外全部参数由特效自身固定、不可自定义（冻结行的角标文案）。
+// 背景与鼠标页只保留鼠标模式与窗口置顶，背景恒为透明。
+const MOTION_FREEZE = '动效固定';
+
+// 新装没有记录时用列表第一位
+function motionChoice() {
+  return MOTION_EFFECTS.includes(S.motion_effect) ? S.motion_effect : MOTION_EFFECTS[0];
+}
+
+function isMotion() {
+  return S.layout_zone === 'motion';
+}
+
+// 背景模式冻结规则：动效模式背景恒为透明（控件冻结，但如实显示页面实际用的背景）；
+// 基础模式只有透明时背景色不适用。
+function applyBgFreeze() {
+  const motion = isMotion();
+  setPressed('bgSeg', 'bg', motion ? 'transparent' : (S.bg_mode || 'green'));
+  applyFreeze('bg',
+    motion ? ['bgmode', 'bgcolor'] : (S.bg_mode === 'transparent' ? ['bgcolor'] : []),
+    motion ? MOTION_FREEZE : '');
+}
+
+// 只切换显示区域，不改动任何布局参数，两个模式各自的选择互不覆盖
+function applyZone(zone) {
+  const basic = zone !== 'motion';
+  $('basicGroup').hidden = !basic;
+  $('motionGroup').hidden = basic;
+  setPressed('zoneSeg', 'zone', basic ? 'basic' : 'motion');
+  // 动效模式：歌词样式页只放开字体，字号、颜色、方向与逐字效果全部冻结
+  applyFreeze('style', basic ? [] : ['motion'], basic ? '' : MOTION_FREEZE);
+  applyBgFreeze();
 }
 
 /* ---------- 同步界面 ---------- */
@@ -677,16 +720,17 @@ function syncUI(s) {
   const key = layoutKey(s);
   syncPicker('layoutPicker', key);
   applyLayoutFreeze(key);
+  applyZone(s.layout_zone === 'motion' ? 'motion' : 'basic');
+  setPressed('fxList', 'fx',
+    MOTION_EFFECTS.includes(s.motion_effect) ? s.motion_effect : MOTION_EFFECTS[0]);
 
   setPressed('prevSeg', 'prev', s.prev_rows);
   setPressed('nextSeg', 'next', s.next_rows);
-  setPressed('bgSeg', 'bg', s.bg_mode || 'green');
   setPressed('ctSeg', 'ct', s.click_through ? '1' : '0');
   setSwitch('topmostSwitch', s.topmost);
   setPressed('dirSeg', 'dir', s.vertical ? 'v' : 'h');
   setSwitch('ktvSwitch', s.karaoke);
   setSwitch('ktvRevealSwitch', s.karaoke_reveal);
-  applyFreeze('bg', s.bg_mode === 'transparent' ? ['bgcolor'] : []);
 
   syncOffset(s.offset_ms);
 }
@@ -795,6 +839,29 @@ initPicker('layoutPicker', (key) => {
   call('set_layout_mode', key);
 });
 
+bindSeg('zoneSeg', 'zone', v => {
+  const zone = v === 'motion' ? 'motion' : 'basic';
+  S.layout_zone = zone;
+  applyZone(zone);
+  call('set_layout_zone', zone);
+  if (zone === 'motion') {
+    // 新装没有动效记录，落到列表第一位并回写，保证浮窗拿到的动效是明确的
+    const fx = motionChoice();
+    S.motion_effect = fx;
+    setPressed('fxList', 'fx', fx);
+    call('set_motion_effect', fx);
+  }
+});
+
+$('fxList').addEventListener('click', (e) => {
+  const card = e.target.closest('.fx-card');
+  if (!card || card.disabled) return;
+  const fx = card.dataset.fx;
+  S.motion_effect = fx;
+  setPressed('fxList', 'fx', fx);
+  call('set_motion_effect', fx);
+});
+
 bindSeg('dirSeg', 'dir', v => {
   S.vertical = v === 'v';
   call('set_vertical', v === 'v');
@@ -809,7 +876,7 @@ bindSeg('nextSeg', 'next', v => {
 });
 bindSeg('bgSeg', 'bg', v => {
   S.bg_mode = v;
-  applyFreeze('bg', v === 'transparent' ? ['bgcolor'] : []);
+  applyBgFreeze();
   call('set_bg_mode', v);
 });
 bindSeg('ctSeg', 'ct', v => {

@@ -214,6 +214,8 @@
   /* 模式不适用：整行置灰禁止交互 */
   .row.is-locked > label { opacity: .4; }
   .row.is-locked > label::after { content: "不适用"; margin-left: 6px; font-size: 10px; opacity: .8; }
+  /* 动效模式等有专门说法的冻结：角标文案由调用方给出 */
+  .row.is-locked[data-lock-hint] > label::after { content: attr(data-lock-hint); }
   .row.is-locked .ctl { opacity: .3; pointer-events: none; filter: saturate(.3); }
 
   /* ── 播放信息 ───────────────────────────────────────── */
@@ -499,6 +501,50 @@
   }
   .seg button[aria-pressed="true"]:hover { background: var(--accent-hi); }
   .seg button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+
+  /* ── 动效卡片（黑底效果截图 + 底部名称，点选即应用） ── */
+  .fx-group { padding: 16px 0 20px; }
+  .fx-list { display: flex; flex-wrap: wrap; gap: 12px; }
+  .fx-card {
+    width: 176px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 10px;
+    /* 截图是透明底的发光效果，卡片给黑底才有对比 */
+    background: #000;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
+  }
+  /* 各特效的窗口比例不同（如 16:9、8:3），统一用 contain 完整显示，不裁切；
+     2:1 的取景框在两者之间，最宽的 8:3 截图上下各留约 11px 黑边 */
+  .fx-shot { width: 100%; aspect-ratio: 2 / 1; object-fit: contain; background: #000; }
+  .fx-name {
+    padding: 8px 10px;
+    border-top: 1px solid rgba(255, 255, 255, .08);
+    color: var(--text-2);
+    font-size: 12px;
+    text-align: center;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  .fx-card:hover { border-color: rgba(255, 255, 255, .24); }
+  .fx-card:hover .fx-name { color: var(--text); }
+  .fx-card:active { transform: scale(.99); }
+  .fx-card[aria-pressed="true"] {
+    border-color: var(--accent-hi);
+    box-shadow:
+      0 0 0 1px var(--accent-hi),
+      0 10px 24px -14px rgba(10, 132, 255, .9);
+  }
+  .fx-card[aria-pressed="true"] .fx-name {
+    background: rgba(10, 132, 255, .18);
+    color: #fff;
+    font-weight: 600;
+  }
+  .fx-card:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 
   .sw {
     position: relative;

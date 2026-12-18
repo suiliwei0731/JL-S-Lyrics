@@ -152,7 +152,7 @@
             </div>
           </div>
 
-          <div class="row">
+          <div class="row" data-freeze="motion">
             <label for="curColor">当前歌词</label>
             <div class="ctl">
               <button class="swatch" type="button" id="curColor" data-color="#ffffff" aria-label="当前歌词颜色" aria-haspopup="dialog"></button>
@@ -161,7 +161,7 @@
             </div>
           </div>
 
-          <div class="row">
+          <div class="row" data-freeze="motion">
             <label for="otherColor">上下歌词</label>
             <div class="ctl">
               <button class="swatch" type="button" id="otherColor" data-color="#9a9a9a" aria-label="上下歌词颜色" aria-haspopup="dialog"></button>
@@ -170,7 +170,7 @@
             </div>
           </div>
 
-          <div class="row">
+          <div class="row" data-freeze="motion">
             <label>文字方向</label>
             <div class="ctl">
               <div class="seg" id="dirSeg" role="group" aria-label="文字方向">
@@ -180,7 +180,7 @@
             </div>
           </div>
 
-          <div class="row">
+          <div class="row" data-freeze="motion">
             <label>逐字扫光</label>
             <div class="ctl">
               <button class="swatch" type="button" id="ktvColor" data-color="#ff4d4d" aria-label="逐字扫光颜色" aria-haspopup="dialog"></button>
@@ -188,7 +188,7 @@
             </div>
           </div>
 
-          <div class="row">
+          <div class="row" data-freeze="motion">
             <label>逐字模糊</label>
             <div class="ctl">
               <button class="sw" id="ktvRevealSwitch" type="button" role="switch" aria-checked="false" aria-label="逐字模糊"></button>
@@ -200,6 +200,19 @@
       <!-- ── 布局与输出 ───────────────────────────────── -->
       <section class="page" data-page="layout">
         <div class="group">
+          <div class="row">
+            <label>模式选择</label>
+            <div class="ctl">
+              <div class="seg" id="zoneSeg" role="group" aria-label="模式选择">
+                <button type="button" data-zone="basic" aria-pressed="true">基础模式</button>
+                <button type="button" data-zone="motion" aria-pressed="false">动效模式</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 基础模式：逐句排布，六种预设布局 -->
+        <div class="group" id="basicGroup">
           <div class="row">
             <label>歌词布局</label>
             <div class="ctl">
@@ -284,12 +297,26 @@
             </div>
           </div>
         </div>
+
+        <!-- 动效模式：点选卡片即应用，每张卡片一个独立动效 -->
+        <div class="group fx-group" id="motionGroup" hidden>
+          <div class="fx-list" id="fxList" role="group" aria-label="动效选择">
+            <button class="fx-card" type="button" data-fx="luminous-melody" aria-pressed="false">
+              <img class="fx-shot" src="img/effects/luminous-melody.png" alt="" width="176" height="88">
+              <span class="fx-name">流光乐章</span>
+            </button>
+            <button class="fx-card" type="button" data-fx="cloud-brocade" aria-pressed="false">
+              <img class="fx-shot" src="img/effects/cloud-brocade.png" alt="" width="176" height="88">
+              <span class="fx-name">云锦</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- ── 背景与鼠标 ───────────────────────────────── -->
       <section class="page" data-page="bg">
         <div class="group">
-          <div class="row">
+          <div class="row" data-freeze="bgmode">
             <label>背景模式</label>
             <div class="ctl">
               <div class="seg" id="bgSeg" role="group" aria-label="背景模式">

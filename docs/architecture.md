@@ -44,11 +44,13 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/ui/screen_pick.py` | 屏幕取色（全屏透明取色层 + 十字光标 + GDI GetPixel），供取色器吸管使用 |
 | `src/ui/overlay_api.py` | 浮窗状态聚合、鼠标模式、窗口尺寸调整 |
 | `src/ui/window.py` | pywebview/Win32 窗口辅助 |
-| `src/frontend/` | 两个页面的 HTML、页面专属 CSS/JS、最小共用资源和图标 |
+| `src/frontend/` | 页面 HTML、页面专属 CSS/JS、最小共用资源和图标；`motion/<特效>/` 是各动效自成一体的独立页面 |
 | `build/` | PyInstaller spec、NSIS 脚本、PowerShell 构建入口 |
 | `tests/` | 配置、IPC、歌词解析/匹配、播放状态和 QRC 解码测试 |
 
 控制台当前不渲染歌词预览；真实歌词渲染只在浮窗页面。`shared.css` 和 `shared.js` 只保存两页真正共用的内容，页面特有的 `livePos`、主题变量和渲染逻辑不强行合并。
+
+pywebview 加载本地页面时会以**该页面所在目录**为根起一个本地 HTTP 服务，页面里 `../` 一类的越界相对路径会 404。所以每个动效页面（含它自己的 `vendor/` 三方库）都必须完整放在 `frontend/motion/<特效>/` 目录内，不能跨目录共用静态资源。动效页统一拆成渲染逻辑（`engine.js`）与主题（`theme.js`）两层，新增相似款只重写主题，契约与登记步骤见 `frontend/motion/README.md`。
 
 ## 3. 文件 IPC
 
