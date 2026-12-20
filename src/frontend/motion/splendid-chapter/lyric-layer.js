@@ -287,13 +287,35 @@ const LyricLayer = (() => {
     host.append(c);
     const g = c.getContext('2d');
     g.setTransform(dpi, 0, 0, dpi, 0, 0);
-    let line = null, pos = 0;
+    let line = null, pos = 0, anchor = 0, anchorAt = 0, lastIn = -1, moving = false, raf = 0;
+    // 状态轮询约 10 次/秒，直接重绘会让入场只有 10 帧；这里在两次轮询之间按本地时钟外推位置，
+    // 下一轮 setLine 到达时重新对时；位置没变即暂停，定格不空转。
+    const still = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const draw = () => render(g, width, height, line, pos);
+    function frame() {
+      raf = 0;
+      if (!line || !moving) return;
+      pos = anchor + (win.performance.now() - anchorAt);
+      draw();
+      raf = win.requestAnimationFrame(frame);
+    }
+    const stopLoop = () => { if (raf) { win.cancelAnimationFrame(raf); raf = 0; } moving = false; };
     const fx = {
-      setLine(l, p) { line = l || null; pos = Number(p) || 0; draw(); },
+      setLine(l, p) {
+        const next = Number(p) || 0;
+        // 与上一轮「轮询给的原始位置」比：一样就是暂停。
+        // 不能和已外推过的 pos 比，否则暂停时每次轮询都会被当成又走了一步。
+        moving = !still && next !== lastIn && !!l;
+        lastIn = next;
+        line = l || null;
+        pos = anchor = next;
+        anchorAt = win.performance.now();
+        if (moving) { if (!raf) raf = win.requestAnimationFrame(frame); }
+        else { stopLoop(); draw(); }
+      },
       split: lines => splitLines(lines, S.per),
       setFont(family) { const css = family ? `"${family}",${S.font}` : S.font; if (css !== fontCss) fontCss = css; },
-      stop() { line = null; draw(); },
+      stop() { line = null; stopLoop(); draw(); },
       style: S,
     };
     // 贴图晚到：加载完把当前这句补画一遍

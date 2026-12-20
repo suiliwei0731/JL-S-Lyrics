@@ -321,6 +321,9 @@ function mist(t) {
    进度跟着播放位置走而不是墙钟：暂停就停在原地，拖动进度也立刻跟上。
    时间一过整句直接消失，不做退场；入场是每个字自己从很小放大到正常，减速曲线、没有回弹。 */
 let line = null, posMs = 0, fontCss = T.lyric.font;
+// 状态轮询约 10 次/秒：位置在两次轮询之间按本地时钟外推，入场与逐字才不会卡在 10 帧；
+// 下一轮 setLine 到达即重新对时，位置没变就是暂停，仍然停在原地。
+let posBase = 0, posAt = 0, posAdvancing = false, posLastIn = -1;
 // 长句拆句的结果缓存：state 每轮都是新解析出来的对象，用签名比对，避免每 100ms 重拆一遍
 let splitKey = '', splitOut = [];
 function splitLines(lines) {
@@ -458,13 +461,19 @@ function paint(t) {
 // 循环：用户要求减少动效或标签页不可见时停下，回到前台自动续上
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 let run = !quiet.matches, elapsed = 0, last = 0, request = 0;
-function tick(now) { if (last) elapsed += Math.min(.1, (now - last) / 1000); last = now; paint(elapsed); request = requestAnimationFrame(tick); }
+function tick(now) { if (last) elapsed += Math.min(.1, (now - last) / 1000); last = now; if (posAdvancing) posMs = posBase + (now - posAt); paint(elapsed); request = requestAnimationFrame(tick); }
 function sync() { cancelAnimationFrame(request); last = 0; paint(elapsed); if (run && !document.hidden) request = requestAnimationFrame(tick); }
 quiet.onchange = () => { run = !quiet.matches; sync(); };
 document.addEventListener('visibilitychange', sync);
 sync();
 return {
- setLine: (l, pos) => { line = l; posMs = pos; },
+ setLine: (l, pos) => {
+  const next = Number(pos) || 0;
+  // 与上一轮轮询给的原始位置比：一样即暂停；不能和已外推的 posMs 比
+  posAdvancing = next !== posLastIn && !!l;
+  posLastIn = next;
+  line = l; posBase = posMs = next; posAt = performance.now();
+ },
  // 交给桥接在取句之前调用：把长句按主题的每行字数拆成后续的句子
  split: splitLines,
  applyFont: fam => { const css = fam ? `"${fam}",${T.lyric.font}` : T.lyric.font; if (css !== fontCss) fontCss = css; },
