@@ -1,10 +1,10 @@
-简流歌词工具（正式版）v1.1.2 安装与使用步骤
+简流歌词工具（正式版）v1.1.3 安装与使用步骤
 =================================================
 
 一、安装
 --------
 1. 下载安装器（只需一个文件）：
-   JL-S-PLT-Bootstrapper-1.1.2.exe
+   JL-S-PLT-Bootstrapper-1.1.3.exe
 
 2. 运行安装器，它会自动：
    - 从云端下载 WebView2 运行库（约 200-280MB）并静默安装
@@ -15,11 +15,11 @@
 3. 安装目录：%LOCALAPPDATA%\Programs\TiktokLiveBroadcast-PersonalizedLyricsTool
 
 4. 安装完成后，桌面出现快捷方式：
-   简流歌词工具（正式版v1.1.2）
+   简流歌词工具（正式版v1.1.3）
 
    *如果安装器无法下载（网络问题等），也可以分别下载运行库和主程序安装包手动安装：
     - JL-S-PLT-Runtime-Setup.exe   （WebView2 运行库）
-    - JL-S-PLT-Setup-1.1.2.exe     （主程序）
+    - JL-S-PLT-Setup-1.1.3.exe     （主程序）
     先运行运行库，再运行主程序。
 
 二、快速使用
