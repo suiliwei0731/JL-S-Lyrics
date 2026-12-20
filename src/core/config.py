@@ -68,6 +68,10 @@ MOTION_EFFECTS = {
         "page": "motion/splendid-chapter/index.html",
         "size": (672, 378),
     },
+    "black-gold-dj": {
+        "page": "motion/black-gold-dj/index.html",
+        "size": (672, 378),
+    },
 }
 
 # 动效 id 改名记录：旧 config.json 里保存的旧 id 迁移到新 id，避免改名前选中的动效失效。

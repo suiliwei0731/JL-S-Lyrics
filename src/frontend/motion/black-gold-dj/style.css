@@ -1,0 +1,11 @@
+/* 动效页样式：只保证真透明背景与满屏场景，特效本体全部由图层与 Canvas 绘制 */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  cursor: default;
+  user-select: none;
+}
+#stage { position: fixed; left: 0; top: 0; overflow: hidden; }
