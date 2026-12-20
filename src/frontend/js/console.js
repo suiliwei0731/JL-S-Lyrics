@@ -655,7 +655,7 @@ function syncUI(s) {
   if (ae === $('letterOffset')) s.letter_offset = val('letterOffset');
   S = Object.assign({}, S, s);
 
-  $('verText').textContent = (s.version ? 'v' + s.version + ' ' : '') + '正式版';
+  $('verText').textContent = s.version ? 'v' + s.version : '';
   $('aboutVer').textContent = (s.version ? 'v' + s.version + ' ' : '') + '正式版';
 
   const pos = livePos(S);
@@ -855,7 +855,7 @@ bindSeg('zoneSeg', 'zone', v => {
 
 $('fxList').addEventListener('click', (e) => {
   const card = e.target.closest('.fx-card');
-  if (!card || card.disabled) return;
+  if (!card || card.disabled || !card.dataset.fx) return;
   const fx = card.dataset.fx;
   S.motion_effect = fx;
   setPressed('fxList', 'fx', fx);

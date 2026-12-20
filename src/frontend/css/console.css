@@ -545,6 +545,18 @@
     font-weight: 600;
   }
   .fx-card:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+  .fx-card.fx-soon { cursor: default; }
+  .fx-card.fx-soon:hover { border-color: rgba(255, 255, 255, .12); }
+  .fx-card.fx-soon:hover .fx-name { color: var(--text-2); }
+  .fx-card.fx-soon:active { transform: none; }
+  .fx-soon-shot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-3);
+    font-size: 22px;
+    letter-spacing: 4px;
+  }
 
   .sw {
     position: relative;
