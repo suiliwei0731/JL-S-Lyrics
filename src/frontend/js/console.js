@@ -20,7 +20,7 @@ const MOCK_STATE = {
   other_color: '#9a9a9a', other_size: 30,
   align: 'left', triangle: true, tri_size: 26, line_gap: 14,
   lyric_mode: 'parallel', letter_rows: 1, letter_offset: 200,
-  layout_zone: 'basic', motion_effect: 'luminous-melody',
+  layout_zone: 'basic', motion_effect: 'star-strings',
   prev_rows: 1, next_rows: 2, scroll_speed: 0.45, offset_ms: 0,
   bg_color: '#00ff00', bg_mode: 'green', max_chars: 22,
   click_through: false, karaoke: false, karaoke_color: '#ff4d4d',
@@ -243,7 +243,7 @@ function applyLayoutFreeze(key) {
 
 /* ---------- 布局模式：基础 / 动效 ---------- */
 // 动效注册表：一个动效一套代码，落地时在此登记 id 与卡片（截图见 frontend/img/effects/）
-const MOTION_EFFECTS = ['luminous-melody', 'cloud-brocade'];
+const MOTION_EFFECTS = ['star-strings', 'cloud-song', 'splendid-chapter'];
 
 // 动效模式下除字体外全部参数由特效自身固定、不可自定义（冻结行的角标文案）。
 // 背景与鼠标页只保留鼠标模式与窗口置顶，背景恒为透明。

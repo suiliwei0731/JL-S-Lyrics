@@ -46,7 +46,7 @@ DEFAULTS = {
     # 布局页的模式与动效选择：基础模式用上面的 lyric_mode/align/letter_rows 记录，
     # 动效模式记在 motion_effect，两边互不覆盖
     "layout_zone": "basic",
-    "motion_effect": "luminous-melody",
+    "motion_effect": "star-strings",
     "local_lyric_dir": "",
     "skipped_version": "",
 }
@@ -56,14 +56,25 @@ DEFAULTS = {
 # 动效模式下窗口尺寸、全部布局参数与背景（恒为透明）都由特效固定，只开放字体，
 # 鼠标穿透与窗口置顶仍可调。新增动效时在此登记，并在 frontend/console.html 加一张对应卡片。
 MOTION_EFFECTS = {
-    "luminous-melody": {
-        "page": "motion/luminous-melody/index.html",
+    "star-strings": {
+        "page": "motion/star-strings/index.html",
         "size": (672, 378),
     },
-    "cloud-brocade": {
-        "page": "motion/cloud-brocade/index.html",
+    "cloud-song": {
+        "page": "motion/cloud-song/index.html",
         "size": (672, 252),
     },
+    "splendid-chapter": {
+        "page": "motion/splendid-chapter/index.html",
+        "size": (672, 378),
+    },
+}
+
+# 动效 id 改名记录：旧 config.json 里保存的旧 id 迁移到新 id，避免改名前选中的动效失效。
+MOTION_EFFECT_RENAMES = {
+    "luminous-melody": "star-strings",
+    "cloud-brocade": "cloud-song",
+    "red-song": "splendid-chapter",
 }
 
 
@@ -206,6 +217,7 @@ def _apply_migrations(saved, cfg):
     - 非法 player id 回退默认（kugou）
     - font_family 旧字段（cur/other_font_family）兼容
     - max_chars 收敛到 6–50
+    - 动效 id 改名（见 MOTION_EFFECT_RENAMES）
     """
     migrated = False
     if saved.get("skin") == "karaoke":
@@ -214,6 +226,10 @@ def _apply_migrations(saved, cfg):
         migrated = True
     if cfg.get("player") not in _player_ids:
         cfg["player"] = "kugou"
+        migrated = True
+    renamed = MOTION_EFFECT_RENAMES.get(cfg.get("motion_effect"))
+    if renamed:
+        cfg["motion_effect"] = renamed
         migrated = True
     if "font_family" not in saved:
         legacy_font = saved.get("cur_font_family") or saved.get("other_font_family")

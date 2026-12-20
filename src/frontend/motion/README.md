@@ -3,9 +3,13 @@
 每套动效是一个**自包含目录**：pywebview 以页面所在目录为根起本地 HTTP 服务，
 页面里 `../` 一类的越界相对路径会 404，所以每个目录（含自己的三方库）必须完整独立。
 
+目录内有两类渲染：`cloud-song` 走「引擎 + 主题」（`engine.js` + `theme.js`，见下表）；
+`splendid-chapter` 是摆位台导出的「图层 + 粒子 + 歌词」多图层场景，自带 `layer-motion.js` /
+`particle-layer.js` / `lyric-layer.js` + `layout.js` + `scene.js`，**不复用 `engine.js`**，两者互不影响。
+
 ## 文件分工：引擎与主题分离
 
-同一套渲染逻辑被多款动效复用，只有「主题」不同，因此拆成两层：
+同一套渲染逻辑被多款动效复用，只有「主题」不同，因此拆成两层（下面的分工与流程只适用于这类动效）：
 
 | 文件 | 职责 | 做相似款时 |
 | --- | --- | --- |
@@ -52,7 +56,7 @@
 
 ## 新增一套相似款动效
 
-1. 复制整个目录：`cloud-brocade` → `<新特效 id>`。
+1. 复制整个目录：`cloud-song` → `<新特效 id>`。
 2. 重写 `theme.js`：色板、`ribbons` 轨迹、`cloth()`/`build()` 贴图、`behind`/`front` 装饰层、`lyric` 样式。
    `engine.js` / `bridge.js` / `style.css` 不动，`index.html` 只改 `<title>`。
 3. 三处登记（缺一不可）：
@@ -66,6 +70,6 @@
 
 - **离屏截图**（核对单帧画面、抓页面报错）：headless Chrome + `puppeteer-core`，
   脚本见 `motion-lab/card-shot.js`（沙盒目录 `motion-lab/` 不入库）。停掉主循环 → `split()`（需要时）→ `setLine` → `paint(t)` → 截 `#stage`。
-- **真透明窗口**（核对实际透明与尺寸）：`motion-lab/cloud-brocade/打开透明窗口.py`。
+- **真透明窗口**（核对实际透明与尺寸）：`motion-lab/refs/打开透明窗口.py`。
   pywebview / WebView2 会把 `file://` 的 `?` 转义成 `%3F`，参数只能写在 `#` 后。
 - 结论按 `lyric-tool-engineering` 规范标注（代码已确认 / 实际运行已验证 / 尚待验证）。

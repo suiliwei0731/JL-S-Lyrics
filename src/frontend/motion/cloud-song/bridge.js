@@ -1,10 +1,9 @@
 /* pywebview 桥接：轮询播放状态，把当前歌词交给动效引擎。
-   本文件是「流光乐章」专用的一套桥接，与基础浮窗（js/overlay.js）互不耦合。 */
+   本文件是「云歌」专用的一套桥接，与基础浮窗（js/overlay.js）互不耦合。 */
 (function () {
-  const LM = window.LM;
-
-  const engine = new LM.Engine({ host: document.getElementById('stage') });
-  window.__lm = { engine };
+  const fx = window.CB.brocade(window.CB_THEME);
+  // 供调试与离屏截图取用（见 frontend/motion/README.md 的验证小节）
+  window.__fx = fx;
 
   let lastFont = '';
   let liveLast = 0;
@@ -38,22 +37,11 @@
     return idx;
   }
 
-  // 长句先按 config.js 的 layout.lyricPer 拆成后续的句子（不折行），再从拆分结果里取当前句。
-  // state 每轮都是新解析出来的对象，用签名比对，避免每 100ms 重拆一遍。
-  let splitKey = '', splitOut = [];
-  function splitLines(s) {
-    const raw = (s && s.lines) || [];
-    const per = LM.CONFIG.layout.lyricPer;
-    const key = per + '|' + raw.length + '|' + (raw[0] ? raw[0].text : '') + '|' +
-      (raw.length ? raw[raw.length - 1].text : '');
-    if (key !== splitKey) { splitKey = key; splitOut = LM.splitLines(raw, per); }
-    return splitOut;
-  }
-
   // 动效画面只显示正在演唱的这一句：整行交出行对象（含逐字时间戳），
-  // 由歌词图层按字自己控制浮现与清晰化，不再需要「当前句 + 下一句」的成对切换。
+  // 由歌词层按字自己控制浮现，不再需要「当前句 + 下一句」的成对切换。
+  // 长句先交给引擎按主题的每行字数拆成后续的句子（不折行），再按拆分后的句子取当前句。
   function pickLine(s, pos) {
-    const lines = splitLines(s);
+    const lines = fx.split((s && s.lines) || []);
     const idx = findIdx(lines, pos);
     return idx < 0 ? null : lines[idx];
   }
@@ -64,15 +52,14 @@
     const fam = String(s.font_family || '');
     if (!fam || fam === lastFont) return;
     lastFont = fam;
-    engine.params.fontCss = '"' + fam + '", sans-serif';
-    engine.refreshLyric();
+    fx.applyFont(fam);
   }
 
   function render(s) {
     applyFont(s);
     const pos = livePos(s);
     // 每轮都同步一次播放位置：同一句内部靠逐字时间戳推进，跨轮询的推进由引擎外推。
-    engine.setLyric(pickLine(s, pos), pos, s.playing);
+    fx.setLine(pickLine(s, pos), pos);
   }
 
   // 轮询避免重入：上一次 get_state 未返回时跳过本轮，防止响应乱序让歌词回跳。
@@ -99,8 +86,6 @@
     }
   });
 
-  engine.init().then(() => {
-    setInterval(loop, 100);
-    loop();
-  });
+  setInterval(loop, 100);
+  loop();
 })();
