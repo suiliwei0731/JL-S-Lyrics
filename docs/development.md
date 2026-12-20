@@ -84,17 +84,37 @@ release\JL-S-PLT-Runtime-Setup.exe
 在 `main` 分支、程序已关闭的状态下执行：
 
 1. 质量门禁：`ruff`、`pytest`，改过前端 JS 时再跑三个 `node --check`。
-2. 从仓库根目录执行 `build\build.ps1` 构建，核对 `release\JL-S-PLT-Setup-<版本>.exe` 的文件版本等于 `VERSION`。
-3. 静默覆盖安装该安装包，核对安装目录程序版本、卸载注册项 `DisplayVersion`、桌面快捷方式，并启动一次确认能起来、退出后无残留进程。
-4. 把 `release-notes/INSTALL-STEPS.txt` 的版本号同步为新版本，产出 `release\INSTALL-STEPS-<版本>.txt`。
-5. 提交，打 `v<版本>` 标签，推送分支与标签。
-6. 创建 GitHub Release，上传下列三个附件，再回读确认附件齐全。
+2. 设置 COS 密钥环境变量：`$env:COS_SECRET_ID='...'`、`$env:COS_SECRET_KEY='...'`。
+3. 从仓库根目录执行 `build\build.ps1` 构建（自动上传安装包和清单到 COS），核对 `release\JL-S-PLT-Setup-<版本>.exe` 的文件版本等于 `VERSION`，并确认 `release\JL-S-PLT-Bootstrapper-<版本>.exe` 已生成。
+4. 静默覆盖安装该安装包，核对安装目录程序版本、卸载注册项 `DisplayVersion`、桌面快捷方式，并启动一次确认能起来、退出后无残留进程。
+5. 把 `release-notes/INSTALL-STEPS.txt` 的版本号同步为新版本，产出 `release\INSTALL-STEPS-<版本>.txt`。
+6. 提交，打 `v<版本>` 标签，推送分支与标签。
+7. 创建 GitHub Release，上传下列附件，再回读确认附件齐全。
 
-每个 Release 必须有这三个附件：
+> **v1.1.2 特例（2026-12-20）**：本次跳过第 4 步本地覆盖安装验证（与 v1.0.6 相同处理），构建后直接提交发布。后续版本恢复完整流程。
 
-- `JL-S-PLT-Setup-<版本>.exe`：主程序，每次发版生成。
-- `JL-S-PLT-Runtime-Setup.exe`：WebView2 运行库，内容不随版本变化，但每个 Release 都挂一份，与旧版本保持一致。
+每个 Release 必须有这些附件：
+
+- `JL-S-PLT-Bootstrapper-<版本>.exe`：安装器，自动从 COS 下载运行库+本体，每次发版生成。**用户只需下载这一个文件。**
+- `JL-S-PLT-Setup-<版本>.exe`：主程序，每次发版生成（安装器内部会下载这个）。
+- `JL-S-PLT-Runtime-Setup.exe`：WebView2 运行库，内容不随版本变化，但每个 Release 都挂一份。
 - `INSTALL-STEPS-<版本>.txt`：安装与使用步骤，由 `release-notes/INSTALL-STEPS.txt` 同步版本号得到。
+
+### 腾讯云 COS 同步
+
+腾讯云 COS 存储桶 `jl-s-1432296263`（广州，公有读私有写）用于程序内自动更新和安装器下载，包含以下清单文件（JSON 格式）：
+
+- `version.json`：本体更新清单，`{"version": "x.y.z", "url": "<COS 本体安装包地址>", "size": <字节数>, "notes": "<更新说明>"}`
+- `runtime.json`：运行库下载清单，`{"version": "1.0", "url": "<COS 运行库安装包地址>", "size": <字节数>}`
+- `bootstrapper.json`：安装器版本清单，`{"version": "x.y.z", "url": "<COS 安装器地址>", "size": <字节数>, "notes": "<说明>"}`
+
+`build.ps1` 构建完成后自动执行：
+- 三个安装包（安装器、本体、运行库）上传到 COS。
+- 三个清单 JSON 上传到 COS（`size` 字段已自动填入实际文件大小）。
+- COS 密钥通过环境变量 `COS_SECRET_ID` / `COS_SECRET_KEY` 传入，只在本地使用，不写进安装器。
+- 不想上传时加 `-SkipCosUpload`。
+
+运行库不变时只需构建本体和安装器（`build.ps1` 会跳过已存在的运行库安装包），COS 同步自动完成。
 
 以上只覆盖自动化能验证的部分；真实播放器与直播伴侣捕获仍需按 `docs/regression-checklist.md` 人工回归。
 

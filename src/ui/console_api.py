@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """控制台 JS Api：配置读写、播放器切换、worker 看门狗、浮窗拉起。"""
 import atexit
-import base64
 import json
 import logging
 import os
@@ -45,12 +44,10 @@ LAYOUT_MODES = {
 }
 
 
-# 优先走 Gitee API：Raw 会跳转到独立文件域名，部分网络会在跳转后重置连接。
-# 两个来源都可匿名访问；API 返回 Base64 content，Raw 直接返回清单 JSON。
-# 清单格式：{"version": "1.0.5", "url": "<安装包地址>", "notes": "<更新说明>"}
+# 版本清单放在腾讯云 COS（公有读），格式：
+# {"version": "1.1.2", "url": "<安装包下载地址>", "size": <字节数>, "notes": "<更新说明>"}
 UPDATE_SOURCES = (
-    "https://gitee.com/api/v5/repos/suiliwei0731/jl-s-update/contents/version.json?ref=master",
-    "https://gitee.com/suiliwei0731/jl-s-update/raw/master/version.json",
+    "https://jl-s-1432296263.cos.ap-guangzhou.myqcloud.com/version.json",
 )
 
 # 新版本安装包下载目录，以及覆盖安装时先关掉的进程名（与 installer.nsi 一致）
@@ -415,8 +412,6 @@ class Api:
                 req = urllib.request.Request(url, headers={"User-Agent": "JL-S-Lyrics"})
                 with urllib.request.urlopen(req, timeout=8) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
-                if "/api/v5/" in url:
-                    data = json.loads(base64.b64decode(data["content"]).decode("utf-8"))
                 latest = str(data.get("version", "")).strip()
             except Exception:
                 logger.info("check_update 版本清单不可用：%s", url, exc_info=True)

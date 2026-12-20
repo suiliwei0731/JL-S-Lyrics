@@ -295,7 +295,12 @@ class PlayerState:
                     self._tick()
                 except Exception:
                     logger.exception("player tick error")
-                time.sleep(self.POLL_INTERVAL)
+                # 首次连接成功前用更短间隔密集采样，让「先开播放器后开工具」时
+                # 能尽快建立连接；连上后恢复正常轮询间隔。
+                if not self.connected:
+                    time.sleep(min(0.15, self.POLL_INTERVAL))
+                else:
+                    time.sleep(self.POLL_INTERVAL)
 
     def _find_window(self):
         """全局查找当前播放器的主窗口。
@@ -366,6 +371,10 @@ class PlayerState:
 
         同一播放器可能残留多个会话（多设备 / 多窗口），优先取正在播放的那个，
         否则会读到后台暂停的旧会话，表现为「歌名对、进度不动」。
+
+        request_async 在某些机器上首次调用较慢（SMTC 服务尚未完成会话同步），
+        会在 GSMTC_TIMEOUT 内超时返回空。这里做一次内部重试，避免 worker 启动后
+        连续多拍取不到会话，表现为「先开播放器后开工具就取不到进度」。
         """
         g_title = g_artist = g_album = ""
         g_track_no = None
@@ -373,7 +382,17 @@ class PlayerState:
         g_session = False
         g_pos_ms = g_dur_ms = None
         try:
-            mgr = _await_op(SessionManager.request_async(), timeout=self.GSMTC_TIMEOUT)
+            mgr = None
+            for _ in range(2):
+                try:
+                    mgr = _await_op(SessionManager.request_async(),
+                                    timeout=self.GSMTC_TIMEOUT)
+                    break
+                except Exception:
+                    mgr = None
+            if mgr is None:
+                return (g_title, g_artist, g_playing, g_session,
+                        g_pos_ms, g_dur_ms, g_album, g_track_no)
             sessions = []
             for s in mgr.get_sessions():
                 aumid = (s.source_app_user_model_id or "").lower()
@@ -497,13 +516,18 @@ class PlayerState:
                 u_dur_ms = a["dur_ms"]
                 u_playing = a["playing"]
 
-        # 2) GSMTC：QQ 必读；酷狗有窗口标题时跳过，避免拖慢切歌
+        # 2) GSMTC：QQ 必读；酷狗有窗口标题时跳过，避免拖慢切歌。
+        #    但 UIA 进度读不到时（slider/text 都没命中）也兜底读一次 GSMTC：
+        #    部分酷狗版本也会注册 SMTC 会话，能在 UIA 控件树未就绪时提供进度。
         g_title = g_artist = g_album = ""
         g_track_no = None
         g_playing = None
         g_session = False
         g_pos_ms = g_dur_ms = None
-        if self.player["title_source"] == "gsmtc" or not w_title:
+        need_gsmtc = (self.player["title_source"] == "gsmtc"
+                      or not w_title
+                      or (self.player["progress"] == "uia" and u_pos_ms is None))
+        if need_gsmtc:
             (g_title, g_artist, g_playing, g_session,
              g_pos_ms, g_dur_ms, g_album, g_track_no) = self._read_gsmtc()
         if w_title and not g_title:
