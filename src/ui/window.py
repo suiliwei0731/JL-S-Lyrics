@@ -53,15 +53,31 @@ def list_installed_fonts():
             pass
         return 1
 
-    hdc = ctypes.windll.user32.GetDC(0)
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+    user32.GetDC.argtypes = [wintypes.HWND]
+    user32.GetDC.restype = wintypes.HDC
+    user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    user32.ReleaseDC.restype = ctypes.c_int
+    gdi32.EnumFontFamiliesExW.argtypes = [
+        wintypes.HDC,
+        ctypes.POINTER(_LOGFONTW),
+        FONTENUMPROC,
+        wintypes.LPARAM,
+        wintypes.DWORD,
+    ]
+    gdi32.EnumFontFamiliesExW.restype = ctypes.c_int
+
+    hdc = user32.GetDC(None)
+    if not hdc:
+        return []
     try:
         lf = _LOGFONTW()
         lf.lfCharSet = 1
-        ctypes.windll.gdi32.EnumFontFamiliesExW(
-            hdc, ctypes.byref(lf), FONTENUMPROC(_cb), 0, 0
-        )
+        cb = FONTENUMPROC(_cb)
+        gdi32.EnumFontFamiliesExW(hdc, ctypes.byref(lf), cb, 0, 0)
     finally:
-        ctypes.windll.user32.ReleaseDC(0, hdc)
+        user32.ReleaseDC(None, hdc)
     return sorted(families, key=str.lower)
 
 
