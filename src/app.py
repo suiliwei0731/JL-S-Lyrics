@@ -41,7 +41,7 @@ def main():
         "简流个性化歌词控制台",
         console_url,
         width=825,
-        height=608,
+        height=720,
         frameless=True,
         transparent=True,
         easy_drag=False,

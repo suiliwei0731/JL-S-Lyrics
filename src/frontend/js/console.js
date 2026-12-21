@@ -1,10 +1,10 @@
 const $ = (id) => document.getElementById(id);
 
 const TITLES = {
-  play: '播放与同步',
-  style: '歌词样式',
-  layout: '布局与输出',
-  bg: '背景与鼠标',
+  play: '播放',
+  style: '字体与字效',
+  layout: '版式与动效',
+  bg: '窗口设置',
   about: '关于',
 };
 
@@ -238,7 +238,8 @@ function applyFreeze(page, keys, hint) {
 }
 
 function applyLayoutFreeze(key) {
-  applyFreeze('layout', LAYOUT_FREEZE[key] || []);
+  // 文字方向在基础模式组内，动效模式整组隐藏，不再单独冻结
+  applyFreeze('layout', LAYOUT_FREEZE[key] || [], '');
 }
 
 /* ---------- 布局模式：基础 / 动效 ---------- */
@@ -246,7 +247,7 @@ function applyLayoutFreeze(key) {
 const MOTION_EFFECTS = ['falling-rain', 'star-strings', 'cloud-song', 'splendid-chapter', 'black-gold-dj', 'shiguang'];
 
 // 动效模式下除字体外全部参数由特效自身固定、不可自定义（冻结行的角标文案）。
-// 背景与鼠标页只保留鼠标模式与窗口置顶，背景恒为透明。
+// 窗口设置页只保留鼠标模式与窗口置顶，背景恒为透明。
 const MOTION_FREEZE = '动效固定';
 
 // 新装没有记录时用列表第一位
@@ -274,8 +275,9 @@ function applyZone(zone) {
   $('basicGroup').hidden = !basic;
   $('motionGroup').hidden = basic;
   setPressed('zoneSeg', 'zone', basic ? 'basic' : 'motion');
-  // 动效模式：歌词样式页只放开字体，字号、颜色、方向与逐字效果全部冻结
+  // 动效模式：字体与字效页只放开字体
   applyFreeze('style', basic ? [] : ['motion'], basic ? '' : MOTION_FREEZE);
+  applyLayoutFreeze(layoutKey(S));
   applyBgFreeze();
 }
 
@@ -959,6 +961,122 @@ $('overlayBtn').addEventListener('click', async () => {
 });
 
 $('reloadBtn').addEventListener('click', () => call('refresh_lyrics'));
+
+/* ---------- 关于 · 联系方式 ---------- */
+// 悬浮或点击图标弹出二维码 + 可复制文本；二维码图缺失时文本按钮照常可用
+const CONTACTS = {
+  wechat: { name: '微信', value: 'SLW_0731', qr: 'img/contacts/qr-wechat.png' },
+  douyin: { name: '抖音', value: '164761298', qr: 'img/contacts/qr-douyin.png' },
+  mail: { name: '网易邮箱', value: 'jianliuforge@163.com', qr: 'img/contacts/qr-mail.png' },
+};
+
+const contactPop = $('contactPop');
+let contactKey = null;
+let contactHideTimer = null;
+
+function placeContactPop() {
+  const btn = document.querySelector('.contact-ico[aria-expanded="true"]');
+  if (!btn) return;
+  const r = btn.getBoundingClientRect();
+  const w = contactPop.offsetWidth, h = contactPop.offsetHeight;
+  let left = r.left, top = r.bottom + 8;
+  if (left + w > window.innerWidth - 8) left = window.innerWidth - w - 8;
+  if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+  contactPop.style.left = Math.max(8, left) + 'px';
+  contactPop.style.top = top + 'px';
+}
+
+function showContactPop(key) {
+  const c = CONTACTS[key];
+  if (!c) return;
+  clearTimeout(contactHideTimer);
+  contactKey = key;
+  $('qcName').textContent = c.name;
+  $('qcValue').textContent = c.value;
+  $('qcCopy').classList.remove('copied');
+  $('qcTip').hidden = true;
+
+  const img = $('qcQr'), box = $('qcQrBox');
+  box.classList.remove('no-qr');
+  $('qcQrFallback').hidden = true;
+  img.hidden = false;
+  img.onerror = () => {
+    img.hidden = true;
+    box.classList.add('no-qr');
+    $('qcQrFallback').hidden = false;
+  };
+  img.src = c.qr;
+
+  document.querySelectorAll('.contact-ico').forEach(b =>
+    b.setAttribute('aria-expanded', String(b.dataset.contact === key)));
+  contactPop.hidden = false;
+  placeContactPop();
+}
+
+function hideContactPop() {
+  clearTimeout(contactHideTimer);
+  contactPop.hidden = true;
+  contactKey = null;
+  document.querySelectorAll('.contact-ico').forEach(b => b.setAttribute('aria-expanded', 'false'));
+}
+
+function scheduleHide() {
+  clearTimeout(contactHideTimer);
+  contactHideTimer = setTimeout(hideContactPop, 160);
+}
+
+async function copyContact() {
+  const c = CONTACTS[contactKey];
+  if (!c) return;
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(c.value);
+      ok = true;
+    }
+  } catch (e) {}
+  if (!ok) {
+    const ta = document.createElement('textarea');
+    ta.value = c.value;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+  if (ok) {
+    $('qcCopy').classList.add('copied');
+    $('qcTip').hidden = false;
+    setTimeout(() => {
+      $('qcCopy').classList.remove('copied');
+      $('qcTip').hidden = true;
+    }, 1600);
+  }
+}
+
+document.querySelectorAll('.contact-ico').forEach(btn => {
+  // 图标没加载出来时退回文字，按钮仍可点击
+  const img = btn.querySelector('img');
+  const fallback = () => btn.classList.add('no-img');
+  img.addEventListener('error', fallback);
+  if (img.complete && img.naturalWidth === 0) fallback();
+
+  btn.addEventListener('mouseenter', () => showContactPop(btn.dataset.contact));
+  btn.addEventListener('focus', () => showContactPop(btn.dataset.contact));
+  btn.addEventListener('click', () => showContactPop(btn.dataset.contact));
+  btn.addEventListener('mouseleave', scheduleHide);
+});
+contactPop.addEventListener('mouseenter', () => clearTimeout(contactHideTimer));
+contactPop.addEventListener('mouseleave', scheduleHide);
+$('qcCopy').addEventListener('click', copyContact);
+document.addEventListener('click', (e) => {
+  if (contactPop.hidden) return;
+  if (!e.target.closest('.contact-ico') && !e.target.closest('.contact-pop')) hideContactPop();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContactPop(); });
+window.addEventListener('resize', () => { if (!contactPop.hidden) placeContactPop(); });
+$('content').addEventListener('scroll', () => { if (!contactPop.hidden) hideContactPop(); });
 
 /* ---------- 关于 · 更新 ---------- */
 // 后端读 COS 上的版本清单与本机版本比较；有新版则下载安装包、覆盖安装并重启。

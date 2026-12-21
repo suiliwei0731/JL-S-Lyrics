@@ -61,3 +61,5 @@ AGENTS.md
 # WorkBuddy 本地记忆与会话数据（不入库）
 .workbuddy/
 规范.md
+# 内部评审稿（不公开）
+docs/ui-proposal.md

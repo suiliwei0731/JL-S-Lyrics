@@ -20,25 +20,33 @@
     <nav class="nav" id="nav">
       <button class="nav-item on" type="button" data-page="play" aria-current="page">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.6v10.8c0 .5.55.8.97.54l8.4-5.4a.64.64 0 0 0 0-1.08l-8.4-5.4a.64.64 0 0 0-.97.54Z"/></svg>
-        播放与同步
+        播放
       </button>
       <button class="nav-item" type="button" data-page="style">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 3h12v2H2zm0 4h12v2H2zm0 4h8v2H2z"/></svg>
-        歌词样式
+        字体与字效
       </button>
       <button class="nav-item" type="button" data-page="layout">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 2h5v5H2zm7 0h5v5H9zM2 9h5v5H2zm7 0h5v5H9z"/></svg>
-        布局与输出
+        版式与动效
       </button>
       <button class="nav-item" type="button" data-page="bg">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 2a5 5 0 1 1 0 10A5 5 0 0 1 8 3z"/></svg>
-        背景与鼠标
+        窗口设置
       </button>
       <button class="nav-item" type="button" data-page="about">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.2A6.8 6.8 0 1 0 8 14.8 6.8 6.8 0 0 0 8 1.2Zm0 3.1a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm.9 7.4a.9.9 0 0 1-1.8 0V7.9a.9.9 0 1 1 1.8 0Z"/></svg>
         关于
       </button>
     </nav>
+
+    <div class="side-action">
+      <button class="btn pri side-overlay" id="overlayBtn" type="button">
+        <svg class="ico-play" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.6v10.8c0 .5.55.8.97.54l8.4-5.4a.64.64 0 0 0 0-1.08l-8.4-5.4a.64.64 0 0 0-.97.54Z"/></svg>
+        <svg class="ico-stop" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.4" y="3.4" width="9.2" height="9.2" rx="1.6"/></svg>
+        <span id="overlayLabel">开启歌词窗口</span>
+      </button>
+    </div>
 
     <div class="side-foot">
       <div class="k">Now Playing</div>
@@ -49,7 +57,7 @@
 
   <div class="main">
     <div class="topbar">
-      <div class="crumbs" id="crumbs">播放与同步</div>
+      <div class="crumbs" id="crumbs">播放</div>
       <div class="topright">
         <span class="status-dot" id="connStatus"><i class="bad"></i><span>未连接</span></span>
         <span class="status-dot" id="lyricStatus"><i class="bad"></i><span>等待播放</span></span>
@@ -65,7 +73,7 @@
     </div>
 
     <div class="content" id="content">
-      <!-- ── 播放与同步 ───────────────────────────────── -->
+      <!-- ── 播放 ───────────────────────────────── -->
       <section class="page on" data-page="play">
         <div class="group">
           <div class="row">
@@ -126,17 +134,13 @@
           </div>
         </div>
 
-        <div class="actions actions-lg">
+        <div class="actions actions-lg actions-two">
           <button class="btn" id="reloadBtn" type="button">重新搜索歌词</button>
           <button class="btn" id="localLyricBtn" type="button">使用本地歌词</button>
-          <button class="btn pri" id="overlayBtn" type="button">
-            <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.6v10.8c0 .5.55.8.97.54l8.4-5.4a.64.64 0 0 0 0-1.08l-8.4-5.4a.64.64 0 0 0-.97.54Z"/></svg>
-            <span id="overlayLabel">开启歌词窗口</span>
-          </button>
         </div>
       </section>
 
-      <!-- ── 歌词样式 ─────────────────────────────────── -->
+      <!-- ── 字体与字效 ─────────────────────────────────── -->
       <section class="page" data-page="style">
         <div class="group">
           <div class="row">
@@ -171,16 +175,6 @@
           </div>
 
           <div class="row" data-freeze="motion">
-            <label>文字方向</label>
-            <div class="ctl">
-              <div class="seg" id="dirSeg" role="group" aria-label="文字方向">
-                <button type="button" data-dir="h" aria-pressed="true">横向</button>
-                <button type="button" data-dir="v" aria-pressed="false">竖向</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="row" data-freeze="motion">
             <label>逐字扫光</label>
             <div class="ctl">
               <button class="swatch" type="button" id="ktvColor" data-color="#ff4d4d" aria-label="逐字扫光颜色" aria-haspopup="dialog"></button>
@@ -197,7 +191,7 @@
         </div>
       </section>
 
-      <!-- ── 布局与输出 ───────────────────────────────── -->
+      <!-- ── 版式与动效 ───────────────────────────────── -->
       <section class="page" data-page="layout">
         <div class="group">
           <div class="row">
@@ -213,6 +207,16 @@
 
         <!-- 基础模式：逐句排布，六种预设布局 -->
         <div class="group" id="basicGroup">
+          <div class="row">
+            <label>文字方向</label>
+            <div class="ctl">
+              <div class="seg" id="dirSeg" role="group" aria-label="文字方向">
+                <button type="button" data-dir="h" aria-pressed="true">横向</button>
+                <button type="button" data-dir="v" aria-pressed="false">竖向</button>
+              </div>
+            </div>
+          </div>
+
           <div class="row">
             <label>歌词布局</label>
             <div class="ctl">
@@ -333,7 +337,7 @@
         </div>
       </section>
 
-      <!-- ── 背景与鼠标 ───────────────────────────────── -->
+      <!-- ── 窗口设置 ───────────────────────────────── -->
       <section class="page" data-page="bg">
         <div class="group">
           <div class="row" data-freeze="bgmode">
@@ -401,15 +405,38 @@
           </div>
 
           <div class="row">
-            <label>联系官方</label>
-            <div class="ctl">
-              <span class="about-info about-wx">微信：SLW_0731</span>
+            <label>联系作者</label>
+            <div class="ctl about-contact">
+              <div class="contact-icons" id="contactIcons">
+                <button class="contact-ico" type="button" data-contact="wechat" aria-label="微信联系方式" title="微信">
+                  <img src="img/contacts/wechat.svg" alt="微信"><span class="contact-ico-txt">微信</span>
+                </button>
+                <button class="contact-ico" type="button" data-contact="douyin" aria-label="抖音联系方式" title="抖音">
+                  <img src="img/contacts/douyin.svg" alt="抖音"><span class="contact-ico-txt">抖音</span>
+                </button>
+                <button class="contact-ico" type="button" data-contact="mail" aria-label="网易邮箱联系方式" title="网易邮箱">
+                  <img src="img/contacts/netease-mail.svg" alt="网易邮箱"><span class="contact-ico-txt">邮箱</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </section>
     </div>
   </div>
+</div>
+
+<div class="contact-pop" id="contactPop" role="dialog" aria-label="联系方式" hidden>
+  <div class="qc-head"><b id="qcName">微信</b><span>扫码或点击复制</span></div>
+  <div class="qc-qr" id="qcQrBox">
+    <img id="qcQr" src="" alt="联系方式二维码">
+    <span class="qc-qr-fallback" id="qcQrFallback" hidden>暂无二维码</span>
+  </div>
+  <button class="qc-copy" id="qcCopy" type="button" title="点击复制">
+    <span id="qcValue">SLW_0731</span>
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5H3.8A1.3 1.3 0 0 0 2.5 4.8v6.7"/></svg>
+  </button>
+  <span class="qc-tip" id="qcTip" hidden>已复制</span>
 </div>
 
 <div class="cp" id="cpPop" role="dialog" aria-label="取色" hidden>

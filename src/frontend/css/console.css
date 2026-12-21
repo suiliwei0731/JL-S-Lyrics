@@ -1,5 +1,5 @@
 /* 控制台 · 柔光毛玻璃（macOS 风）
-   窗口为 frameless 固定尺寸（1100×760），底图壁纸铺满整窗，
+   窗口为 frameless 固定尺寸（825×720，见 app.py），底图壁纸铺满整窗，
    .app 作为一张毛玻璃卡片覆盖其上，四角透出壁纸 */
 :root {
     --line: rgba(255, 255, 255, .08);
@@ -12,6 +12,9 @@
     --ok: #30d158;
     --bad: #ff453a;
     --warn: #ff9f0a;
+    /* 跑马灯渐变（共用）：侧栏开启按钮 / 下拉选中项 / 进度条已播，改这两处全站同步 */
+    --marquee-grad: linear-gradient(110deg, #0a84ff, #8a5cff, #ff5b9e, #8a5cff, #0a84ff);
+    --marquee-dur: 4s;
     --font-ui: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
     --font-mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
   }
@@ -117,7 +120,6 @@
   .nav-item:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 
   .side-foot {
-    margin-top: auto;
     padding: 10px 14px 12px;
     border-top: 1px solid rgba(255, 255, 255, .06);
   }
@@ -252,7 +254,7 @@
     bottom: 0;
     width: 0%;
     border-radius: 3px;
-    background: var(--accent-hi);
+    /* 背景渐变与动画见「跑马灯渐变（共用）」块 */
   }
   .track .note {
     position: absolute;
@@ -533,16 +535,47 @@
   .fx-card:hover { border-color: rgba(255, 255, 255, .24); }
   .fx-card:hover .fx-name { color: var(--text); }
   .fx-card:active { transform: scale(.99); }
+  /* 选中卡片：描边 = 内层黑底 padding-box + 外层渐变 border-box（流动），
+     背光 = 光晕颜色随同一渐变周期循环；两者共用 --marquee-grad / --marquee-dur */
   .fx-card[aria-pressed="true"] {
-    border-color: var(--accent-hi);
+    border-color: transparent;
+    background:
+      linear-gradient(#000, #000) padding-box,
+      var(--marquee-grad) border-box;
+    background-size: auto, 200% 100%;
     box-shadow:
       0 0 0 1px var(--accent-hi),
       0 10px 24px -14px rgba(10, 132, 255, .9);
+    animation:
+      fx-border-marquee var(--marquee-dur) linear infinite,
+      fx-glow var(--marquee-dur) linear infinite;
   }
   .fx-card[aria-pressed="true"] .fx-name {
     background: rgba(10, 132, 255, .18);
     color: #fff;
     font-weight: 600;
+  }
+  /* 只动 border-box 那层背景；padding-box 黑底固定在 0 0 */
+  @keyframes fx-border-marquee {
+    from { background-position: 0 0, 0% 0%; }
+    to { background-position: 0 0, 200% 0%; }
+  }
+  @keyframes fx-glow {
+    0%, 100% {
+      box-shadow:
+        0 0 0 1px #0a84ff,
+        0 10px 24px -14px rgba(10, 132, 255, .9);
+    }
+    25%, 75% {
+      box-shadow:
+        0 0 0 1px #8a5cff,
+        0 10px 24px -14px rgba(138, 92, 255, .9);
+    }
+    50% {
+      box-shadow:
+        0 0 0 1px #ff5b9e,
+        0 10px 24px -14px rgba(255, 91, 158, .9);
+    }
   }
   .fx-card:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
   .fx-card.fx-soon { cursor: default; }
@@ -619,12 +652,77 @@
       inset 0 1px 0 rgba(255, 255, 255, .16);
   }
   .btn.pri:hover { background: var(--accent-hi); }
-  .btn.pri.is-open { background: #ff375f; box-shadow: 0 8px 20px -10px rgba(255, 55, 95, .9), inset 0 1px 0 rgba(255, 255, 255, .16); }
-  .btn.pri.is-open:hover { background: #ff5375; }
+  .btn.pri.is-open {
+    background: rgba(255, 59, 48, .12);
+    color: #ff6961;
+    box-shadow: inset 0 0 0 1.5px #ff453a;
+  }
+  .btn.pri.is-open:hover { background: rgba(255, 59, 48, .22); }
   .btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
   .actions-lg .btn { height: 52px; padding: 0 24px; border-radius: 10px; font-size: 14px; }
   .actions-lg .btn:not(.pri) { flex: 0 0 32%; }
   .actions-lg .btn.pri { font-size: 14.5px; }
+  /* 两颗次级按钮均分整行，尺寸比原来的主操作按钮收一档 */
+  .actions.actions-lg.actions-two .btn {
+    flex: 1 1 0;
+    height: 42px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
+  /* ── 侧栏：歌词窗口主按钮 ───────────────────────────── */
+  .side-action {
+    margin-top: auto;
+    padding: 4px 10px 14px;
+  }
+  .side-overlay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: 42px;
+    padding: 0 10px;
+    border-radius: 11px;
+    font-size: 13px;
+  }
+  /* ── 跑马灯渐变（共用）──────────────────────────────
+     侧栏「开启歌词窗口」按钮、下拉当前选中项、进度条已播部分共用同一套渐变与周期；
+     改 :root 里的 --marquee-grad / --marquee-dur 即可三处同步。
+     渐变图宽 200%，含一个完整周期（蓝→紫→粉→紫→蓝），
+     位移 0% → 200% 正好一个图宽，循环处首尾同色不跳变。 */
+  @keyframes overlay-marquee {
+    from { background-position: 0% 0%; }
+    to { background-position: 200% 0%; }
+  }
+  .btn.pri.side-overlay:not(.is-open),
+  .picker-opt[aria-selected="true"],
+  .track i {
+    background-image: var(--marquee-grad);
+    background-size: 200% 100%;
+    background-position: 0% 0%;
+  }
+  /* 下拉选中项与进度已播：显示即流动，不需要悬浮 */
+  .picker-opt[aria-selected="true"],
+  .track i {
+    animation: overlay-marquee var(--marquee-dur) linear infinite;
+  }
+  /* 默认就是彩色渐变，与 tab 选中态的纯蓝区分开；动画常驻但默认暂停：
+     静态停在起点，移走鼠标只是暂停，留在当前进度 */
+  .btn.pri.side-overlay:not(.is-open) {
+    box-shadow: 0 8px 20px -10px rgba(140, 90, 255, .85), inset 0 1px 0 rgba(255, 255, 255, .22);
+    animation: overlay-marquee var(--marquee-dur) linear infinite paused;
+    transition: transform 80ms ease;
+  }
+  /* 重设 background 避免被通用 .btn.pri:hover 覆盖成纯蓝；悬浮时仅恢复播放 */
+  .btn.pri.side-overlay:not(.is-open):hover {
+    background: var(--marquee-grad) 0 0 / 200% 100%;
+    animation-play-state: running;
+  }
+  .side-overlay svg { flex: none; }
+  .side-overlay .ico-stop { display: none; }
+  .side-overlay.is-open .ico-play { display: none; }
+  .side-overlay.is-open .ico-stop { display: block; }
 
   /* ── 自定义下拉（原生 select 的展开层是白色系统列表，无法适配深色毛玻璃） ── */
   .picker { position: relative; width: 100%; max-width: 380px; }
@@ -693,8 +791,16 @@
     transition: background-color 140ms ease;
   }
   .picker-opt:hover { background: rgba(255, 255, 255, .08); }
-  .picker-opt[aria-selected="true"] { background: var(--accent); color: #fff; font-weight: 600; }
-  .picker-opt[aria-selected="true"]:hover { background: var(--accent-hi); }
+  /* 选中项：与侧栏开启按钮同一套蓝→紫→粉渐变；打开抽屉即持续跑马，无需悬浮 */
+  .picker-opt[aria-selected="true"] {
+    color: #fff;
+    font-weight: 600;
+    transition: none;
+  }
+  /* 悬浮不能换回纯色，否则动画会被打断 */
+  .picker-opt[aria-selected="true"]:hover {
+    background: var(--marquee-grad) 0 0 / 200% 100%;
+  }
   .picker-opt:disabled { color: var(--text-3); font-size: 12px; cursor: default; }
   .picker-opt:disabled:hover { background: transparent; }
   .picker-opt.font-opt { height: 46px; font-size: 14.5px; }
@@ -845,8 +951,91 @@
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
   }
-  .about-wx { letter-spacing: .03em; user-select: text; }
   .about-platform { color: var(--text-2); font-size: 12.5px; }
+
+  /* ── 关于：联系方式图标与悬浮卡片 ─────────────────── */
+  .about-contact { gap: 14px; }
+  .contact-icons { display: flex; align-items: center; gap: 6px; }
+  .contact-ico {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .06);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+    cursor: pointer;
+    transition: background-color 150ms ease, transform 80ms ease;
+  }
+  .contact-ico:hover { background: rgba(255, 255, 255, .15); }
+  .contact-ico:active { transform: scale(.94); }
+  .contact-ico:focus-visible, .contact-ico[aria-expanded="true"] {
+    outline: 2px solid var(--accent-hi);
+    outline-offset: 2px;
+  }
+  .contact-ico img { width: 17px; height: 17px; object-fit: contain; }
+  .contact-ico-txt { display: none; color: var(--text-2); font-size: 11px; white-space: nowrap; }
+  /* 图标加载失败时退回文字，按钮仍可点击 */
+  .contact-ico.no-img { width: auto; padding: 0 9px; }
+  .contact-ico.no-img img { display: none; }
+  .contact-ico.no-img .contact-ico-txt { display: block; }
+
+  .contact-pop {
+    position: fixed;
+    z-index: 60;
+    width: 188px;
+    padding: 12px;
+    border: 1px solid var(--line-2);
+    border-radius: 14px;
+    background: rgba(30, 35, 48, .97);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+  }
+  .contact-pop[hidden] { display: none; }
+  .qc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .qc-head b { font-size: 13px; }
+  .qc-head span { color: var(--text-3); font-size: 10.5px; }
+  .qc-qr {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 164px;
+    border-radius: 10px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .qc-qr img { width: 100%; height: 100%; object-fit: contain; }
+  .qc-qr img[hidden] { display: none; }
+  .qc-qr-fallback { color: var(--text-3); font-size: 11.5px; }
+  .qc-qr.no-qr { background: rgba(255, 255, 255, .05); }
+  .qc-qr.no-qr .qc-qr-fallback { color: var(--text-2); }
+  .qc-copy {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    margin-top: 10px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, .08);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .qc-copy:hover { background: rgba(255, 255, 255, .15); }
+  .qc-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+  .qc-copy svg { flex: none; opacity: .7; }
+  .qc-copy.copied { color: var(--ok); }
+  .qc-tip { display: block; margin-top: 6px; color: var(--ok); font-size: 11px; text-align: center; }
+  .qc-tip[hidden] { display: none; }
 
   @media (prefers-reduced-motion: reduce) {
     * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
