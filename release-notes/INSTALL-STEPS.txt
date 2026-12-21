@@ -4,7 +4,7 @@
 一、安装
 --------
 1. 下载安装器（只需一个文件）：
-   JL-S-PLT-Bootstrapper-1.1.4.exe
+   JL-S-PLT-Bootstrapper.exe
 
 2. 运行安装器，它会自动：
    - 从云端下载 WebView2 运行库（约 200-280MB）并静默安装

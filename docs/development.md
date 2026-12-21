@@ -64,9 +64,11 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1
 dist\简流个性化歌词控制台\       # 可直接运行的程序目录
 release\JL-S-PLT-Setup-<版本>.exe
 release\JL-S-PLT-Runtime-Setup.exe
+release\JL-S-PLT-Bootstrapper.exe
 ```
 
 - WebView2 安装包已存在时默认复用；需要重建时加 `-RebuildRuntime`。
+- 安装器固定名 `JL-S-PLT-Bootstrapper.exe`，运行时总是从 COS 拉取 `version.json` 指向的最新本体，因此不随发版重打；仅当 `bootstrapper.nsi` / `bootstrapper.ps1` / 图标比产物新，或显式加 `-RebuildBootstrapper` 时才重建。
 - `build\webview2\MicrosoftEdgeWebView2Setup.exe` 缺失时脚本会下载；禁止下载可加 `-SkipWebView2Download`，但此时必须预先放置该文件。
 - 找不到 NSIS 时，安装 NSIS 或设置 `$env:NSIS_EXE`。
 - 构建后至少启动一次 `dist` 中的控制台 exe，确认前端资源、worker、浮窗和退出清理正常，再生成或发布安装包。
@@ -85,7 +87,7 @@ release\JL-S-PLT-Runtime-Setup.exe
 
 1. 质量门禁：`ruff`、`pytest`，改过前端 JS 时再跑三个 `node --check`。
 2. 设置 COS 密钥环境变量：`$env:COS_SECRET_ID='...'`、`$env:COS_SECRET_KEY='...'`。
-3. 从仓库根目录执行 `build\build.ps1` 构建（自动上传安装包和清单到 COS），核对 `release\JL-S-PLT-Setup-<版本>.exe` 的文件版本等于 `VERSION`，并确认 `release\JL-S-PLT-Bootstrapper-<版本>.exe` 已生成。
+3. 从仓库根目录执行 `build\build.ps1` 构建（自动上传安装包和清单到 COS），核对 `release\JL-S-PLT-Setup-<版本>.exe` 的文件版本等于 `VERSION`，并确认 `release\JL-S-PLT-Bootstrapper.exe` 已生成（安装器逻辑未改时复用已有产物）。
 4. 静默覆盖安装该安装包，核对安装目录程序版本、卸载注册项 `DisplayVersion`、桌面快捷方式，并启动一次确认能起来、退出后无残留进程。
 5. 把 `release-notes/INSTALL-STEPS.txt` 的版本号同步为新版本，产出 `release\INSTALL-STEPS-<版本>.txt`。
 6. 提交，打 `v<版本>` 标签，推送分支与标签。
@@ -95,7 +97,7 @@ release\JL-S-PLT-Runtime-Setup.exe
 
 每个 Release 必须有这些附件：
 
-- `JL-S-PLT-Bootstrapper-<版本>.exe`：安装器，自动从 COS 下载运行库+本体，每次发版生成。**用户只需下载这一个文件。**
+- `JL-S-PLT-Bootstrapper.exe`：安装器，固定名；自动从 COS 下载运行库+本体，安装器源码未变时不随发版重打。**用户只需下载这一个文件。**
 - `JL-S-PLT-Setup-<版本>.exe`：主程序，每次发版生成（安装器内部会下载这个）。
 - `JL-S-PLT-Runtime-Setup.exe`：WebView2 运行库，内容不随版本变化，但每个 Release 都挂一份。
 - `INSTALL-STEPS-<版本>.txt`：安装与使用步骤，由 `release-notes/INSTALL-STEPS.txt` 同步版本号得到。
@@ -106,7 +108,7 @@ release\JL-S-PLT-Runtime-Setup.exe
 
 - `version.json`：本体更新清单，`{"version": "x.y.z", "url": "<COS 本体安装包地址>", "size": <字节数>, "notes": "<更新说明>"}`
 - `runtime.json`：运行库下载清单，`{"version": "1.0", "url": "<COS 运行库安装包地址>", "size": <字节数>}`
-- `bootstrapper.json`：安装器版本清单，`{"version": "x.y.z", "url": "<COS 安装器地址>", "size": <字节数>, "notes": "<说明>"}`
+- `bootstrapper.json`：安装器下载清单，`{"version": "1.0", "url": "<COS 安装器地址>", "size": <字节数>, "notes": "<说明>"}`（固定名，当前无程序读取，保留供外部下载页使用）
 
 `build.ps1` 构建完成后自动执行：
 - 三个安装包（安装器、本体、运行库）上传到 COS。
@@ -114,7 +116,7 @@ release\JL-S-PLT-Runtime-Setup.exe
 - COS 密钥通过环境变量 `COS_SECRET_ID` / `COS_SECRET_KEY` 传入，只在本地使用，不写进安装器。
 - 不想上传时加 `-SkipCosUpload`。
 
-运行库不变时只需构建本体和安装器（`build.ps1` 会跳过已存在的运行库安装包），COS 同步自动完成。
+运行库和安装器不变时只需构建本体（`build.ps1` 会跳过已存在的运行库安装包和源码未变更的安装器），COS 同步自动完成。
 
 以上只覆盖自动化能验证的部分；真实播放器与直播伴侣捕获仍需按 `docs/regression-checklist.md` 人工回归。
 

@@ -76,14 +76,14 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `JL-S-PLT-Bootstrapper-1.1.3.exe` | 安装器（推荐）：自动从云端下载运行库与主程序并静默安装 |
+| `JL-S-PLT-Bootstrapper.exe` | 安装器（推荐）：自动从云端下载最新版运行库与主程序并静默安装 |
 | `JL-S-PLT-Setup-1.1.3.exe` | 主程序安装包（手动分别安装时使用） |
 | `JL-S-PLT-Runtime-Setup.exe` | WebView2 运行库（仅手动分别安装时需要） |
 | `INSTALL-STEPS-1.1.3.txt` | 安装与使用说明 |
 
 **方式一：使用安装器（推荐）**
 
-1. 下载并运行 `JL-S-PLT-Bootstrapper-1.1.3.exe`；
+1. 下载并运行 `JL-S-PLT-Bootstrapper.exe`；
 2. 安装器会按需下载并安装 WebView2 运行库、主程序安装包，随后自动完成安装；
 3. 安装完成后可勾选运行程序，桌面出现 **简流歌词工具（正式版V1.1.3）** 快捷方式。
 
@@ -158,7 +158,7 @@ python src\app.py
 powershell -ExecutionPolicy Bypass -File build\build.ps1
 ```
 
-打包产物在 `release\`：主程序 `JL-S-PLT-Setup-<版本>.exe`，运行库 `JL-S-PLT-Runtime-Setup.exe`（依赖不变，已存在时自动跳过），安装器 `JL-S-PLT-Bootstrapper-<版本>.exe`（由 `build\bootstrapper.nsi` 与 `build\bootstrapper.ps1` 构建）。首次构建会下载一次 WebView2 安装包并缓存到 `build\webview2\`，之后不再联网；只想打主程序包可加 `-SkipRuntime`。版本号只在 `src/_version.py` 修改，发布时打 `v<version>` 标签并更新 `CHANGELOG.md`、更新 COS 上的版本清单。
+打包产物在 `release\`：主程序 `JL-S-PLT-Setup-<版本>.exe`，运行库 `JL-S-PLT-Runtime-Setup.exe`（依赖不变，已存在时自动跳过），安装器 `JL-S-PLT-Bootstrapper.exe`（固定名，由 `build\bootstrapper.nsi` 与 `build\bootstrapper.ps1` 构建；运行时自动拉取最新本体，仅源码变化或加 `-RebuildBootstrapper` 时才重打）。首次构建会下载一次 WebView2 安装包并缓存到 `build\webview2\`，之后不再联网；只想打主程序包可加 `-SkipRuntime`。版本号只在 `src/_version.py` 修改，发布时打 `v<version>` 标签并更新 `CHANGELOG.md`、更新 COS 上的版本清单。
 
 ## 反馈
 
