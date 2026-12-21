@@ -409,7 +409,7 @@ class Api:
         """
         for url in UPDATE_SOURCES:
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "JL-S-Lyrics"})
+                req = urllib.request.Request(url, headers={"User-Agent": "JL-S-StreamLyrics"})
                 with urllib.request.urlopen(req, timeout=8) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                 latest = str(data.get("version", "")).strip()
@@ -484,7 +484,7 @@ class Api:
             os.makedirs(UPDATE_DIR, exist_ok=True)
             name = os.path.basename(url.split("?")[0]) or "JL-S-PLT-Setup.exe"
             installer = os.path.join(UPDATE_DIR, name)
-            req = urllib.request.Request(url, headers={"User-Agent": "JL-S-Lyrics"})
+            req = urllib.request.Request(url, headers={"User-Agent": "JL-S-StreamLyrics"})
             with urllib.request.urlopen(req, timeout=30) as resp:
                 total = int(resp.headers.get("Content-Length") or 0)
                 got = 0

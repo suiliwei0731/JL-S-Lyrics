@@ -961,7 +961,7 @@ $('overlayBtn').addEventListener('click', async () => {
 $('reloadBtn').addEventListener('click', () => call('refresh_lyrics'));
 
 /* ---------- 关于 · 更新 ---------- */
-// 后端读 Gitee 上的版本清单与本机版本比较；有新版则下载安装包、覆盖安装并重启。
+// 后端读 COS 上的版本清单与本机版本比较；有新版则下载安装包、覆盖安装并重启。
 let updateAction = null;
 let updateSkip = null;
 let updateTimer = null;

@@ -148,8 +148,8 @@
 ## 开发与构建
 
 ```powershell
-git clone https://github.com/suiliwei0731/JL-S-Lyrics.git
-cd JL-S-Lyrics
+git clone https://github.com/suiliwei0731/JL-S-StreamLyrics.git
+cd JL-S-StreamLyrics
 pip install -r requirements.txt
 python src\app.py
 ```
