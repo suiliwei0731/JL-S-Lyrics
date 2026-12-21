@@ -101,13 +101,14 @@
       this.params = Object.assign({
         glow: 1, speed: 1, particles: 1, motion: 1,
         fontCss: LM.FONTS[0].css,
-        // 歌词基准字号（设计坐标，屏上约 ×0.28）：逐字在这个基准上随机浮动（见 lyrics.js），
-        // 只有超过一行容量的长句才整体等比缩小。
+        // 双行歌词的字号见 config.js 的 layout.lyricMainSize / lyricSubSize；
+        // 这里保留 fontSize 仅为兼容旧调用方，歌词层不再使用。
         fontSize: 120,
       }, opts.params || {});
       this.layers = [];
       this.t = 0;
       this._line = null;
+      this._next = null;
       this._lineKey = '';
       this._pos = 0;
       this._posAt = 0;
@@ -235,23 +236,29 @@
     }
 
     /* 歌词更新只走歌词图层；曲线 / 音符 / 粒子状态保持不变。
-       同一句（start_ms + 文本）只同步播放时钟、不重建字形，
-       否则每次轮询都会把已经唱过、正在清晰化的字重置回起点。 */
-    setLyric(line, posMs, playing) {
+       双行歌词：line 为当前句（上句金色大字），next 为下一句（下句银色小字）。
+       同一对句子（start_ms + 文本）只同步播放时钟、不重建字形；
+       句子变化时由歌词图层处理「下句升格 + 旧上句退场 + 新下句入场」。 */
+    setLyric(line, posMs, playing, next) {
       this._pos = Number(posMs) || 0;
       this._posAt = this.t;
       this._playing = !!playing;
 
-      const key = line && line.text ? line.start_ms + '|' + line.text : '';
+      const curText = line && line.text ? String(line.text) : '';
+      const nextText = next && next.text ? String(next.text) : '';
+      const key = curText
+        ? line.start_ms + '|' + curText + '|' + (nextText ? next.start_ms + '|' + nextText : '')
+        : '';
       if (key === this._lineKey) return;
       this._lineKey = key;
       this._line = key ? line : null;
-      if (this.lyrics) this.lyrics.setLine(this._line);
+      this._next = key && nextText ? next : null;
+      if (this.lyrics) this.lyrics.setLines(this._line, this._next);
     }
 
-    /* 换字体：字形贴图必须按新字体重建，按当前播放时钟直接呈现已唱到的字 */
+    /* 换字体：字形贴图必须按新字体重建 */
     refreshLyric() {
-      if (this.lyrics) this.lyrics.setLine(this._line, true);
+      if (this.lyrics) this.lyrics.setLines(this._line, this._next, true);
     }
 
     fps() { return this._fps; }

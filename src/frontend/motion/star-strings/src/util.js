@@ -113,6 +113,16 @@
     g.fillStyle = color;
     if (blurPx > 0) g.filter = 'blur(' + blurPx + 'px)';
     g.fillText(text, W / 2, H / 2);
+    if (blurPx > 0) {
+      // 画布模糊会在整张贴图的透明区域留下 alpha≈1 的底噪，叠加混合时会被放大成
+      // 一个淡淡的矩形色块；把极低 alpha 的像素清零，只保留真实字形光晕。
+      const img = g.getImageData(0, 0, c.width, c.height);
+      const d = img.data;
+      for (let i = 3; i < d.length; i += 4) {
+        if (d[i] < 8) { d[i - 3] = 0; d[i - 2] = 0; d[i - 1] = 0; d[i] = 0; }
+      }
+      g.putImageData(img, 0, 0);
+    }
     return { tex: PIXI.Texture.from(c), w: W, h: H, textW: tw };
   };
 

@@ -50,12 +50,12 @@
     return splitOut;
   }
 
-  // 动效画面只显示正在演唱的这一句：整行交出行对象（含逐字时间戳），
-  // 由歌词图层按字自己控制浮现与清晰化，不再需要「当前句 + 下一句」的成对切换。
-  function pickLine(s, pos) {
+  // 双行歌词：取当前句作为金色上句，紧跟的下一句作为银色下句一起交给歌词层。
+  function pickPair(s, pos) {
     const lines = splitLines(s);
     const idx = findIdx(lines, pos);
-    return idx < 0 ? null : lines[idx];
+    if (idx < 0) return { cur: null, next: null };
+    return { cur: lines[idx], next: lines[idx + 1] || null };
   }
 
   // 动效模式下唯一开放的参数是字体；字号、颜色与其余视觉参数保持引擎默认，
@@ -71,8 +71,8 @@
   function render(s) {
     applyFont(s);
     const pos = livePos(s);
-    // 每轮都同步一次播放位置：同一句内部靠逐字时间戳推进，跨轮询的推进由引擎外推。
-    engine.setLyric(pickLine(s, pos), pos, s.playing);
+    const { cur, next } = pickPair(s, pos);
+    engine.setLyric(cur, pos, s.playing, next);
   }
 
   // 轮询避免重入：上一次 get_state 未返回时跳过本轮，防止响应乱序让歌词回跳。

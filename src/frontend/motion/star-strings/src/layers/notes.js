@@ -17,8 +17,26 @@
       }));
 
       const C = LM.CONFIG;
+      const N = C.counts.notes;
+      // 所有音符同速沿谱线循环流动：初始位置按下面的「间距节奏」铺满整条路径——
+      // 有的地方两三颗靠近成组、有的地方稍疏，错落有致但不留长空档；
+      // 循环回到起点时不换曲线、不随机延迟，所以节奏始终保持，不会越跑越乱。
+      const SPEED = 46;
+      const SPACING = [
+        1.35, 0.58, 0.78, 1.30, 0.55, 1.05, 1.25, 0.60,
+        0.90, 1.32, 0.56, 0.72, 1.28, 0.62, 0.98, 1.16,
+      ];                        // 相邻音符的间距权重（合计 15，归一化后铺满一圈）
+      const spSum = SPACING.reduce((a, b) => a + b, 0);
+      // 相位 = (随机起点 + 前面各段间距累计) / 总和：错落节奏沿整圈铺开，起点随机
+      const start = LM.rand(0, 1);
+      const order = [];
+      let cum = 0;
+      for (let i = 0; i < N; i++) {
+        order.push((start + cum / spSum) % 1);
+        cum += SPACING[i];
+      }
       this.notes = [];
-      for (let i = 0; i < C.counts.notes; i++) {
+      for (let i = 0; i < N; i++) {
         const c = engine.curves[i % engine.curves.length];
         const kit = this.kits[i % this.kits.length];
 
@@ -32,10 +50,11 @@
         this.root.addChild(cont);
 
         const k = LM.rand(0.34, 0.72);           // 相对 BASE 字形尺寸
+        const phase = (order[i] + LM.rand(-0.02, 0.02) / N + 1) % 1;
         this.notes.push({
           cont, core, glow, c, kit, k,
-          s: LM.rand(0, c.m.total),
-          speed: LM.rand(48, 118),
+          s: c.m.total * phase,
+          speed: SPEED,
           floatAmp: LM.rand(6, 18),
           floatSpd: LM.rand(0.45, 1.05),
           floatPh: Math.random() * LM.TAU,
@@ -49,23 +68,17 @@
       }
     }
 
-    pickCurve() {
-      const cs = this.engine.curves;
-      return cs[(Math.random() * cs.length) | 0];
-    }
-
     update(dt, t) {
       const sp = this.engine.params.speed;
       const mo = this.engine.params.motion;
       const g = this.engine.params.glow;
       const k0 = 1 / LM.GLYPH_DPR;
+      const MARGIN = 90;
 
       for (const n of this.notes) {
         n.s += n.speed * sp * dt;
-        if (n.s > n.c.m.total + 90) {
-          n.s = -90 - Math.random() * 260;
-          n.c = this.pickCurve();
-        }
+        // 沿同一曲线循环回到左端（周期 = total + 2*margin），等距排布保持不变
+        if (n.s > n.c.m.total + MARGIN) n.s -= n.c.m.total + MARGIN * 2;
 
         const m = n.c.m;
         const p = LM.at(m, LM.clamp(n.s, 0, m.total));

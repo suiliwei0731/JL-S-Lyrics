@@ -56,6 +56,10 @@ DEFAULTS = {
 # 动效模式下窗口尺寸、全部布局参数与背景（恒为透明）都由特效固定，只开放字体，
 # 鼠标穿透与窗口置顶仍可调。新增动效时在此登记，并在 frontend/console.html 加一张对应卡片。
 MOTION_EFFECTS = {
+    "falling-rain": {
+        "page": "motion/falling-rain/index.html",
+        "size": (672, 378),
+    },
     "star-strings": {
         "page": "motion/star-strings/index.html",
         "size": (672, 378),
@@ -70,6 +74,10 @@ MOTION_EFFECTS = {
     },
     "black-gold-dj": {
         "page": "motion/black-gold-dj/index.html",
+        "size": (672, 378),
+    },
+    "shiguang": {
+        "page": "motion/shiguang/index.html",
         "size": (672, 378),
     },
 }

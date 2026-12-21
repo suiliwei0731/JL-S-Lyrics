@@ -243,7 +243,7 @@ function applyLayoutFreeze(key) {
 
 /* ---------- 布局模式：基础 / 动效 ---------- */
 // 动效注册表：一个动效一套代码，落地时在此登记 id 与卡片（截图见 frontend/img/effects/）
-const MOTION_EFFECTS = ['star-strings', 'cloud-song', 'splendid-chapter', 'black-gold-dj'];
+const MOTION_EFFECTS = ['falling-rain', 'star-strings', 'cloud-song', 'splendid-chapter', 'black-gold-dj', 'shiguang'];
 
 // 动效模式下除字体外全部参数由特效自身固定、不可自定义（冻结行的角标文案）。
 // 背景与鼠标页只保留鼠标模式与窗口置顶，背景恒为透明。
