@@ -2,11 +2,11 @@
 
 <p align="center">
   <a href="https://jl-s-1432296263.cos.ap-guangzhou.myqcloud.com/JL-S-PLT-Bootstrapper.exe">
-    <img src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD%E5%AE%89%E8%A3%85%E5%99%A8-JL--S--PLT--Bootstrapper.exe-7c5cff?style=for-the-badge&logo=windows&logoColor=white" alt="立即下载安装器 JL-S-PLT-Bootstrapper.exe" height="46">
+    <img src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD%E5%AE%89%E8%A3%85%E5%99%A8-ff375f?style=for-the-badge&logo=windows&logoColor=white" alt="立即下载安装器" height="60">
   </a>
 </p>
 
-<p align="center">点击上方按钮直接下载 · Windows 10 / 11 x64 · 只需一个文件，版本通用</p>
+<p align="center"><b>点击上方按钮直接下载</b> · <code>JL-S-PLT-Bootstrapper.exe</code> · Windows 10 / 11 x64 · 只需一个文件，版本通用</p>
 
 **让直播画面里的歌词，像 MV 一样跟着唱。**
 
