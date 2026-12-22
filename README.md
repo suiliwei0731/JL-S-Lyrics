@@ -59,29 +59,21 @@
 
 **系统要求**：Windows 10 / 11 x64。WebView2 运行库由安装器自动检测：已安装会跳过，未安装会自动下载并静默安装。
 
-到 [Releases](../../releases) 下载，推荐只下载一个安装器：
+**下载安装器（只需这一个文件，版本通用）**：[JL-S-PLT-Bootstrapper.exe](https://jl-s-1432296263.cos.ap-guangzhou.myqcloud.com/JL-S-PLT-Bootstrapper.exe)
 
 | 文件 | 用途 |
 | --- | --- |
-| `JL-S-PLT-Bootstrapper.exe` | 安装器（推荐）：自动从云端下载最新版运行库与主程序并静默安装 |
-| `JL-S-PLT-Setup-1.1.5.exe` | 主程序安装包（手动分别安装时使用） |
-| `JL-S-PLT-Runtime-Setup.exe` | WebView2 运行库（仅手动分别安装时需要） |
-| `INSTALL-STEPS-1.1.5.txt` | 安装与使用说明 |
+| `JL-S-PLT-Bootstrapper.exe` | 安装器：固定下载地址、版本通用；自动从云端下载最新版运行库与主程序并静默安装 |
 
-**方式一：使用安装器（推荐）**
+**安装步骤**
 
 1. 下载并运行 `JL-S-PLT-Bootstrapper.exe`；
 2. 安装器会按需下载并安装 WebView2 运行库、主程序安装包，随后自动完成安装；
 3. 安装完成后可勾选运行程序，桌面出现 **简流歌词工具（正式版V1.1.5）** 快捷方式。
 
-**方式二：手动分别安装**
-
-1. 先运行 `JL-S-PLT-Runtime-Setup.exe`（已装 WebView2 会提示无需重复安装）；
-2. 再运行 `JL-S-PLT-Setup-1.1.5.exe`，按提示完成安装。
-
 <img src="assets/screenshots/desktop-shortcut.png" alt="桌面快捷方式" width="120">
 
-按用户级别安装，不需要管理员权限；两个安装包放在同一目录时，主程序安装包会自动调用运行库安装包。已安装旧版本时再次运行安装器，可选择覆盖安装或卸载，覆盖安装保留配置与歌词缓存。
+按用户级别安装，不需要管理员权限。已安装旧版本时再次运行安装器，可选择覆盖安装或卸载，覆盖安装保留配置与歌词缓存。
 
 ## 快速开始
 

@@ -58,24 +58,22 @@ node --check src\frontend\js\overlay.js
 powershell -ExecutionPolicy Bypass -File build\build.ps1
 ```
 
-脚本依次生成 WebView2 运行库安装包、PyInstaller onedir 程序、独立命名的浮窗 exe 和主程序安装包。输出位置：
+脚本依次生成 PyInstaller onedir 程序、独立命名的浮窗 exe 和主程序安装包。输出位置：
 
 ```text
 dist\简流个性化歌词控制台\       # 可直接运行的程序目录
 release\JL-S-PLT-Setup-<版本>.exe
-release\JL-S-PLT-Runtime-Setup.exe
 release\JL-S-PLT-Bootstrapper.exe
 ```
 
-- WebView2 安装包已存在时默认复用；需要重建时加 `-RebuildRuntime`。
+- WebView2 运行库安装包固定放在 COS，不随版本构建或上传；只有运行库依赖升级时才加 `-RebuildRuntime` 重建并覆盖上传（此时才需要 `build\webview2\MicrosoftEdgeWebView2Setup.exe`，缺失会自动下载；禁止下载可加 `-SkipWebView2Download`）。
 - 安装器固定名 `JL-S-PLT-Bootstrapper.exe`，运行时总是从 COS 拉取 `version.json` 指向的最新本体，因此不随发版重打；仅当 `bootstrapper.nsi` / `bootstrapper.ps1` / 图标比产物新，或显式加 `-RebuildBootstrapper` 时才重建。
-- `build\webview2\MicrosoftEdgeWebView2Setup.exe` 缺失时脚本会下载；禁止下载可加 `-SkipWebView2Download`，但此时必须预先放置该文件。
 - 找不到 NSIS 时，安装 NSIS 或设置 `$env:NSIS_EXE`。
 - 构建后至少启动一次 `dist` 中的控制台 exe，确认前端资源、worker、浮窗和退出清理正常，再生成或发布安装包。
 
 ## 5. 版本与发布
 
-发布顺序固定为「构建 → 本地覆盖安装 → 提交 → 打标签 → 推送 → 发布」，不要跳步或调换，尤其不要构建完直接发布。
+发布顺序固定为「构建 → 本地覆盖安装 → 提交 → 打标签 → 推送」，不要跳步或调换，尤其不要构建完直接发布。
 
 准备三件事，缺任一项视为未就绪：
 
@@ -91,16 +89,14 @@ release\JL-S-PLT-Bootstrapper.exe
 4. 静默覆盖安装该安装包，核对安装目录程序版本、卸载注册项 `DisplayVersion`、桌面快捷方式，并启动一次确认能起来、退出后无残留进程。
 5. 把 `release-notes/INSTALL-STEPS.txt` 的版本号同步为新版本，产出 `release\INSTALL-STEPS-<版本>.txt`。
 6. 提交，打 `v<版本>` 标签，推送分支与标签。
-7. 创建 GitHub Release，上传下列附件，再回读确认附件齐全。
+7. 核对 COS 下载地址：安装器 `JL-S-PLT-Bootstrapper.exe`（版本通用）、运行库 `JL-S-PLT-Runtime-Setup.exe` 与 `version.json` 均可访问；**不创建 GitHub Release**。
 
 > **v1.1.2 特例（2026-12-20）**：本次跳过第 4 步本地覆盖安装验证（与 v1.0.6 相同处理），构建后直接提交发布。后续版本恢复完整流程。
 
-每个 Release 必须有这些附件：
+分发只用 COS，GitHub 不放任何版本附件：
 
-- `JL-S-PLT-Bootstrapper.exe`：安装器，固定名；自动从 COS 下载运行库+本体，安装器源码未变时不随发版重打。**用户只需下载这一个文件。**
-- `JL-S-PLT-Setup-<版本>.exe`：主程序，每次发版生成（安装器内部会下载这个）。
-- `JL-S-PLT-Runtime-Setup.exe`：WebView2 运行库，内容不随版本变化，但每个 Release 都挂一份。
-- `INSTALL-STEPS-<版本>.txt`：安装与使用步骤，由 `release-notes/INSTALL-STEPS.txt` 同步版本号得到。
+- 用户下载：固定地址 `https://jl-s-1432296263.cos.ap-guangzhou.myqcloud.com/JL-S-PLT-Bootstrapper.exe`，**只需这一个文件、版本通用**；安装器运行时从 COS 拉取最新本体和（按需）WebView2 运行库。
+- 安装器源码未变时随版本沿用同一产物，不随发版重打；本体安装包、运行库、清单 JSON 与安装步骤文本都放 COS。
 
 ### 腾讯云 COS 同步
 
@@ -111,12 +107,12 @@ release\JL-S-PLT-Bootstrapper.exe
 - `bootstrapper.json`：安装器下载清单，`{"version": "1.0", "url": "<COS 安装器地址>", "size": <字节数>, "notes": "<说明>"}`（固定名，当前无程序读取，保留供外部下载页使用）
 
 `build.ps1` 构建完成后自动执行：
-- 三个安装包（安装器、本体、运行库）上传到 COS。
-- 三个清单 JSON 上传到 COS（`size` 字段已自动填入实际文件大小）。
+- 上传本体安装包、安装器与清单 JSON 到 COS（`size` 字段已自动填入实际文件大小）。
+- 运行库安装包与 `runtime.json` 固定留在 COS，构建不再重复上传；只有加 `-RebuildRuntime` 重建运行库时才覆盖上传。
 - COS 密钥通过环境变量 `COS_SECRET_ID` / `COS_SECRET_KEY` 传入，只在本地使用，不写进安装器。
 - 不想上传时加 `-SkipCosUpload`。
 
-运行库和安装器不变时只需构建本体（`build.ps1` 会跳过已存在的运行库安装包和源码未变更的安装器），COS 同步自动完成。
+安装器不变时只需构建本体（`build.ps1` 会跳过运行库和源码未变更的安装器），COS 同步自动完成。
 
 以上只覆盖自动化能验证的部分；真实播放器与直播伴侣捕获仍需按 `docs/regression-checklist.md` 人工回归。
 

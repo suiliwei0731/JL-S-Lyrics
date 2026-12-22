@@ -12,7 +12,7 @@
 - [ ] `build\build.ps1` 构建成功，`dist/` 与 `release/` 产物齐全。
 - [ ] 安装包文件版本、已安装程序版本、桌面快捷方式、卸载注册信息均等于 `src/_version.py`。
 - [ ] 覆盖安装后的程序能启动，退出后无残留进程。
-- [ ] Release 三个附件齐全：`JL-S-PLT-Setup-<版本>.exe`、`JL-S-PLT-Runtime-Setup.exe`、`INSTALL-STEPS-<版本>.txt`。
+- [ ] 不依赖 GitHub Release；COS 上 `version.json` 指向新本体，固定安装器 `JL-S-PLT-Bootstrapper.exe`、`JL-S-PLT-Runtime-Setup.exe` 与 `runtime.json` 均可访问。
 
 仍需人工确认：
 
