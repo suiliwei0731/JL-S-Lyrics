@@ -1,7 +1,7 @@
-/* L3 · 歌词：一句内容拆成上下两行（最多 10 字，前一半在上、后一半在下）。
+/* L3 · 歌词：一句内容拆成上下两行（上行先排满 5 字，剩余放下行，最多 5 字）。
    上行：两侧字号大、中间小，两侧略微抬高，带一点手写的轻微歪斜；
    下行：字号统一，整体向右错开（与上行形成错落）。
-   逐字入场（从下往上、由模糊到清晰），唱到的字变暖白 + 暖金光晕，未唱到的偏冷偏暗；
+   逐字入场（从下往上、由模糊到清晰）：未扫光的字为深灰蓝色，扫光后上行金色（暖白字 + 暖金光晕）、下行银色；
    定格后整行持续缓慢轻晃（上下浮沉 + 左右微移 + 轻微摇摆，上下两行相位错开，行内各字不单独动）；
    换句时整句轻轻上浮淡出。整句渲染，不依赖歌词是否带逐字时间戳（没有时按整句时长均摊）。 */
 (function () {
@@ -9,6 +9,7 @@
 
   const FONT_WEIGHT = 'normal';
   const WHITE = '#ffffff';
+  const ROW_MAX = 5;   // 每行最多 5 字（与 effect.json splitPer=10 的一半一致）
 
   const T = {
     IN: 0.62,          // 整句入场时长（秒）
@@ -82,7 +83,11 @@
     get family() { return this.engine.params.fontCss; }
     get colors() {
       const c = LM.CONFIG.colors;
-      return { main: c.lyricMain, dim: c.lyricDim, glowMain: c.lyricGlowMain, glowDim: c.lyricGlowDim };
+      return {
+        topMain: c.topMain, topGlow: c.topGlow,
+        bottomMain: c.bottomMain, bottomGlow: c.bottomGlow,
+        unsung: c.unsung, unsungGlow: c.unsungGlow,
+      };
     }
 
     makeChar(ch, size) {
@@ -108,7 +113,8 @@
       const C = LM.CONFIG.layout, D = LM.CONFIG.design;
       const chars = Array.from(text);
       const n = chars.length;
-      const topN = Math.ceil(n / 2);
+      // 上行先排满 5 字，剩余放下一行（不超过 5 字）；超出的部分已由 SDK 拆到下一句
+      const topN = Math.min(ROW_MAX, n);
       const topChars = chars.slice(0, topN);
       const botChars = chars.slice(topN);
       const times = charTimes(line, chars);
@@ -132,10 +138,10 @@
         const d = kt > 1 ? Math.abs(i - half) / half : 0;      // 0=正中，1=最外侧
         const factor = LM.lerp(C.topMidFactor, 1, Math.pow(d, 1.15));
         const size = Math.round(C.topEdgeSize * factor);
-        const lift = -d * C.topEdgeSize * 0.048;                // 外侧抬高
+        const lift = -d * C.topEdgeSize * C.topLift;            // 外侧微抬：底线越往中间越高，但不归为中线对齐
         const h = hash(text + '|' + i);
         const rot = (h - 0.5) * 0.055;                          // ±1.6° 左右的手写倾斜
-        topItems.push({ ch, size, lift, rot, advGap: C.topGap, time: times[gIdx], idx: gIdx });
+        topItems.push({ ch, size, lift, rot, advGap: C.topGap, time: times[gIdx], idx: gIdx, row: 'top' });
         gIdx++;
       });
       this.fillRow(topRow, topItems, list);
@@ -143,7 +149,7 @@
       // ── 下行：字号统一、不歪不抬，整体向右错开 ──
       const botItems = [];
       botChars.forEach((ch) => {
-        botItems.push({ ch, size: C.bottomSize, lift: 0, rot: 0, advGap: C.bottomGap, time: times[gIdx], idx: gIdx });
+        botItems.push({ ch, size: C.bottomSize, lift: 0, rot: 0, advGap: C.bottomGap, time: times[gIdx], idx: gIdx, row: 'bottom' });
         gIdx++;
       });
       this.fillRow(botRow, botItems, list);
@@ -193,7 +199,7 @@
         list.push({
           node: c.node, crisp: c.crisp, glow: c.glow,
           crispTex: c.crispTex, softTex: c.softTex,
-          baseX: x, baseY: it.lift, rot: it.rot,
+          baseX: x, baseY: it.lift, rot: it.rot, row: it.row,
           tStart: it.time.start, tEnd: it.time.end,
           idx: it.idx,
         });
@@ -280,15 +286,17 @@
           const local = still ? 1 : LM.clamp((e.age - c.idx * T.STAGGER) / T.CHAR_IN, 0, 1);
           const rev = smoothstep(0, 1, local);
           const rise = (1 - LM.easeOut(local)) * 24;
-          // 唱到的字：从冷白偏暗过渡到暖白 + 暖金背光
+          // 未扫光的字为灰蓝色；唱到的字：上行变金色，下行变银色
           const s = still ? 1 : smoothstep(0, 1, LM.clamp((now - c.tStart + 150) / 480, 0, 1));
+          const mainCol = c.row === 'top' ? col.topMain : col.bottomMain;
+          const glowCol = c.row === 'top' ? col.topGlow : col.bottomGlow;
           c.node.alpha = rev;
           c.node.x = c.baseX;
           c.node.y = c.baseY + rise;
           c.crisp.alpha = 0.94 + 0.06 * s;
-          c.crisp.tint = lerpColor(col.dim, col.main, s);
-          c.glow.alpha = (0.74 + 0.62 * s) * glowK;
-          c.glow.tint = lerpColor(col.glowDim, col.glowMain, s);
+          c.crisp.tint = lerpColor(col.unsung, mainCol, s);
+          c.glow.alpha = (0.48 + 0.88 * s) * glowK;
+          c.glow.tint = lerpColor(col.unsungGlow, glowCol, s);
         }
         // 整句入场结束 → 稳定态
         if (e.role === 'enter') {
