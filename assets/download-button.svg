@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="132" viewBox="0 0 640 132">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a84ff"/>
+      <stop offset="0.55" stop-color="#8a5cff"/>
+      <stop offset="1" stop-color="#ff5b9e"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="6" width="632" height="120" rx="22" fill="url(#g)"/>
+  <g transform="translate(110,34)" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M20 0 V38"/>
+    <path d="M4 22 L20 39 L36 22"/>
+  </g>
+  <text x="336" y="68" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',Arial,sans-serif" font-size="42" font-weight="700" fill="#ffffff">立即下载安装器</text>
+  <text x="320" y="101" text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',Arial,sans-serif" font-size="18" fill="#ffffff" fill-opacity="0.92">JL-S-PLT-Bootstrapper.exe · Windows 10 / 11 x64 · 版本通用</text>
+</svg>
