@@ -79,7 +79,7 @@ release\JL-S-PLT-Bootstrapper.exe
 
 1. `src/_version.py` 中的 `VERSION` 是版本号唯一来源（程序显示、`pyproject.toml` 动态元数据和 NSIS 安装包都读它；发版脚本自动 +0.0.1 或按 `--version` 写回）。
 2. 在 `CHANGELOG.md` 添加 `## v<版本>` 记录。
-3. 准备 `release-notes/RELEASE-NOTES-<版本>.md`。
+3. 定好本次更新说明（发版时填写，写入 COS `version.json` 的 `notes`）。
 
 在 `main` 分支、程序已关闭的状态下执行：
 
@@ -87,9 +87,8 @@ release\JL-S-PLT-Bootstrapper.exe
 2. 设置 COS 密钥环境变量：`$env:COS_SECRET_ID='...'`、`$env:COS_SECRET_KEY='...'`。
 3. 从仓库根目录执行 `build\build.ps1` 构建（自动上传安装包和清单到 COS），核对 `release\JL-S-PLT-Setup-<版本>.exe` 的文件版本等于 `VERSION`，并确认 `release\JL-S-PLT-Bootstrapper.exe` 已生成（安装器逻辑未改时复用已有产物）。
 4. 静默覆盖安装该安装包，核对安装目录程序版本、卸载注册项 `DisplayVersion`、桌面快捷方式，并启动一次确认能起来、退出后无残留进程。
-5. 把 `release-notes/INSTALL-STEPS.txt` 的版本号同步为新版本，产出 `release\INSTALL-STEPS-<版本>.txt`。
-6. 提交并推送 `main`；不打标签、不建 GitHub Release。
-7. 核对 COS 下载地址：安装器 `JL-S-PLT-Bootstrapper.exe`（版本通用）、运行库 `JL-S-PLT-Runtime-Setup.exe` 与 `version.json` 均可访问；**不创建 GitHub Release**。
+5. 提交并推送 `main`；不打标签、不建 GitHub Release（`release-notes/` 是本机清单暂存目录，不入库）。
+6. 核对 COS 下载地址：安装器 `JL-S-PLT-Bootstrapper.exe`（版本通用）、运行库 `JL-S-PLT-Runtime-Setup.exe` 与 `version.json` 均可访问；**不创建 GitHub Release**。
 
 > **v1.1.2 特例（2026-12-20）**：本次跳过第 4 步本地覆盖安装验证（与 v1.0.6 相同处理），构建后直接提交发布。后续版本恢复完整流程。
 
