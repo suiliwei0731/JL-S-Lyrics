@@ -8,12 +8,18 @@
 - clamp：按字段规则规范化单个值（供 setter 调用）
 - rows_locked / derive_display_state：行型派生规则的唯一实现，
   控制台与浮窗的 get_state 都必须经过这里，保证两边显示规则一致
+- motion_specs：从 frontend/motion/<id>/effect.json 动态扫描皮肤配置（(id, mtime) 缓存），
+  是皮肤 ID / 名称 / 尺寸 / 拆句参数的唯一来源
 """
+import json
+import logging
 import os
 import re
 
-from app_paths import BUNDLE_DIR, CONFIG_PATH
+from app_paths import BUNDLE_DIR, CONFIG_PATH, FRONTEND_DIR
 from core import ipc
+
+logger = logging.getLogger("core.config")
 
 DEFAULTS = {
     "player": "kugou",
@@ -51,36 +57,15 @@ DEFAULTS = {
     "skipped_version": "",
 }
 
-# 动效注册表：id → 前端页面与固定窗口尺寸。
-# 每套动效独立一套代码放在 frontend/motion/<id>/ 下，互不耦合；
-# 动效模式下窗口尺寸、全部布局参数与背景（恒为透明）都由特效固定，只开放字体，
-# 鼠标穿透与窗口置顶仍可调。新增动效时在此登记，并在 frontend/console.html 加一张对应卡片。
-MOTION_EFFECTS = {
-    "falling-rain": {
-        "page": "motion/falling-rain/index.html",
-        "size": (672, 378),
-    },
-    "star-strings": {
-        "page": "motion/star-strings/index.html",
-        "size": (672, 378),
-    },
-    "cloud-song": {
-        "page": "motion/cloud-song/index.html",
-        "size": (672, 252),
-    },
-    "splendid-chapter": {
-        "page": "motion/splendid-chapter/index.html",
-        "size": (672, 378),
-    },
-    "black-gold-dj": {
-        "page": "motion/black-gold-dj/index.html",
-        "size": (672, 378),
-    },
-    "shiguang": {
-        "page": "motion/shiguang/index.html",
-        "size": (672, 378),
-    },
-}
+# 动效皮肤配置：唯一声明来源是每套皮肤目录里的 effect.json，由 motion_specs() 动态扫描。
+# 内部结构至少含 id / name / page / size / entry / lineFeed / splitPer / params / api。
+# 缓存键 (id, mtime)：mtime 变化即重新读取并校验；扫描顺序按目录名排序，保证稳定。
+MOTION_DIR = os.path.join(FRONTEND_DIR, "motion")
+DEFAULT_MOTION_EFFECT = "star-strings"
+_MOTION_LINE_FEEDS = ("current", "pair", "words")
+_MOTION_CACHE = {}  # (id, mtime) -> spec dict 或 None（无效皮肤）
+_MOTION_LAST_KEY = {}  # id -> 最近一次缓存键，用于清掉过期键
+_MOTION_EMPTY_WARNED = False
 
 # 动效 id 改名记录：旧 config.json 里保存的旧 id 迁移到新 id，避免改名前选中的动效失效。
 MOTION_EFFECT_RENAMES = {
@@ -90,11 +75,147 @@ MOTION_EFFECT_RENAMES = {
 }
 
 
+def _positive_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _validate_effect(data, skin_id, path):
+    """校验一份 effect.json，返回 spec dict；无效返回 None（已记日志，不抛异常）。"""
+    if not isinstance(data, dict):
+        logger.warning("跳过无效动效配置 %s：不是 JSON 对象", path)
+        return None
+
+    def reject(reason):
+        logger.warning("跳过无效动效配置 %s：%s", path, reason)
+        return None
+
+    if data.get("id") != skin_id:
+        return reject(f"id 与目录名不一致（{data.get('id')!r} != {skin_id!r}）")
+    if not _positive_int(data.get("api")) or data["api"] != 1:
+        return reject("api 必须为 1")
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return reject("name 缺失或非字符串")
+    size = data.get("size")
+    if not (isinstance(size, (list, tuple)) and len(size) == 2
+            and all(_positive_int(v) for v in size)):
+        return reject("size 必须是两个正整数")
+    entry = data.get("entry")
+    if not isinstance(entry, str) or not entry.strip():
+        return reject("entry 缺失或非字符串")
+    norm = entry.replace("\\", "/")
+    parts = norm.split("/")
+    if (norm.startswith("/") or re.match(r"^[A-Za-z]:", norm)
+            or ".." in parts or any(not p for p in parts)):
+        return reject("entry 越界（含 ..、绝对路径、盘符或空段）")
+    skin_dir = os.path.dirname(path)
+    target = os.path.abspath(os.path.join(skin_dir, *parts))
+    if os.path.commonpath([target, os.path.abspath(skin_dir)]) != os.path.abspath(skin_dir):
+        return reject("entry 指向皮肤目录之外")
+    if not os.path.isfile(target):
+        return reject(f"entry 指向的文件不存在（{target}）")
+    if data.get("lineFeed") not in _MOTION_LINE_FEEDS:
+        return reject("lineFeed 不在允许列表内")
+    if not _positive_int(data.get("splitPer")):
+        return reject("splitPer 必须是正整数")
+    if not isinstance(data.get("params"), dict):
+        return reject("params 必须是对象")
+
+    return {
+        "id": skin_id,
+        "name": name,
+        "api": 1,
+        "size": (int(size[0]), int(size[1])),
+        "entry": norm,
+        "lineFeed": data["lineFeed"],
+        "splitPer": int(data["splitPer"]),
+        "params": dict(data["params"]),
+        "page": f"motion/{skin_id}/{norm}",
+    }
+
+
+def _read_effect(path, skin_id, mtime):
+    """按 (id, mtime) 缓存读取并校验单个 effect.json。"""
+    key = (skin_id, mtime)
+    if key in _MOTION_CACHE:
+        return _MOTION_CACHE[key]
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        spec = _validate_effect(data, skin_id, path)
+    except (OSError, ValueError, UnicodeError) as exc:
+        logger.warning("跳过无效动效配置 %s：无法读取或解析（%s）", path, exc)
+        spec = None
+    old = _MOTION_LAST_KEY.get(skin_id)
+    if old is not None and old != key:
+        _MOTION_CACHE.pop(old, None)
+    _MOTION_LAST_KEY[skin_id] = key
+    _MOTION_CACHE[key] = spec
+    return spec
+
+
+def motion_specs():
+    """扫描全部皮肤目录，返回 {id: spec}（仅有效皮肤，按目录名稳定排序）。"""
+    global _MOTION_EMPTY_WARNED
+    specs = {}
+    try:
+        names = sorted(os.listdir(MOTION_DIR))
+    except OSError as exc:
+        logger.warning("无法扫描动效目录 %s：%s", MOTION_DIR, exc)
+        names = []
+    for name in names:
+        path = os.path.join(MOTION_DIR, name, "effect.json")
+        if not os.path.isfile(path):
+            continue
+        try:
+            mtime = os.stat(path).st_mtime_ns
+        except OSError as exc:
+            logger.warning("跳过无效动效配置 %s：无法读取 mtime（%s）", path, exc)
+            continue
+        spec = _read_effect(path, name, mtime)
+        if spec:
+            specs[name] = spec
+    if not specs and not _MOTION_EMPTY_WARNED:
+        _MOTION_EMPTY_WARNED = True
+        logger.error("没有有效的动效皮肤配置（%s 下未找到合法 effect.json），动效模式安全降级", MOTION_DIR)
+    elif specs:
+        _MOTION_EMPTY_WARNED = False
+    return specs
+
+
+def _resolve_motion_spec(value):
+    """按所选 id 取有效配置；无效时依次回退默认皮肤、有效列表第一项；全无效返回 None。"""
+    specs = motion_specs()
+    if not specs:
+        return None
+    key = str(value or "")
+    if key in specs:
+        return specs[key]
+    fallback = DEFAULT_MOTION_EFFECT if DEFAULT_MOTION_EFFECT in specs else next(iter(specs))
+    logger.warning("动效配置无效（%r），回退到 %s", key, fallback)
+    return specs[fallback]
+
+
+def motion_effects_list():
+    """控制台卡片列表：[{id, name}, ...]，顺序与 motion_specs 一致。"""
+    return [{"id": s["id"], "name": s["name"]} for s in motion_specs().values()]
+
+
+def motion_config(motion_effect=None):
+    """get_state().motion 的配置对象（仅配置，不含运行数据）；无有效皮肤返回 None。"""
+    spec = _resolve_motion_spec(motion_effect)
+    if spec is None:
+        return None
+    out = {k: spec[k] for k in ("id", "name", "api", "entry", "lineFeed", "splitPer", "params")}
+    out["size"] = list(spec["size"])
+    return out
+
+
 def motion_effect_spec(cfg):
     """动效模式下返回 (页面相对路径, 固定窗口尺寸)；基础模式返回 (None, None)。"""
     if cfg.get("layout_zone") != "motion":
         return None, None
-    spec = MOTION_EFFECTS.get(str(cfg.get("motion_effect") or ""))
+    spec = _resolve_motion_spec(cfg.get("motion_effect"))
     if not spec:
         return None, None
     return spec["page"], spec["size"]
@@ -157,8 +278,8 @@ FIELD_RULES = {
     "letter_rows": ("letter_rows",),
     "letter_offset": ("int", 0, 600),
     "layout_zone": ("enum", ("basic", "motion")),
-    # 动效 id 取自 MOTION_EFFECTS，新增动效只需在注册表里加一项
-    "motion_effect": ("enum", tuple(MOTION_EFFECTS)),
+    # 动效 id 由 effect.json 扫描结果动态生成，不硬编码枚举
+    "motion_effect": ("motion_ids",),
     "local_lyric_dir": ("raw",),
     "skipped_version": ("raw",),
 }
@@ -185,6 +306,8 @@ def clamp(key, value):
             return bool(value)
         if kind == "enum":
             return value if value in rule[1] else None
+        if kind == "motion_ids":
+            return value if value in motion_specs() else None
         if kind == "color":
             v = str(value or "")
             return v if _COLOR_RE.match(v) else None

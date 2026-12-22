@@ -98,6 +98,8 @@
   LM.Engine = class Engine {
     constructor(opts) {
       this.host = opts.host;
+      // SDK 统一时钟；没有 SDK 的沙盒/离屏脚本仍走下面的旧本地外推（兼容调试工具）
+      this.clock = opts.clock || null;
       this.params = Object.assign({
         glow: 1, speed: 1, particles: 1, motion: 1,
         fontCss: LM.FONTS[0].css,
@@ -197,6 +199,8 @@
        用动画时钟在两次轮询之间做线性外推，让逐字清晰化的精度不取决于 100ms 轮询粒度。
        暂停时冻结在同步值上；外推最多 1s，轮询中断（worker 卡死）时歌词不会一路跑飞。 */
     now() {
+      // 唯一时间基准：SDK 的 clock.position() 已包含 offset 与暂停/外推/切歌规则
+      if (this.clock && typeof this.clock.position === 'function') return this.clock.position();
       if (!this._playing) return this._pos;
       return this._pos + Math.min(1, this.t - this._posAt) * 1000;
     }
@@ -219,6 +223,23 @@
     /* 换字体：字形贴图必须按新字体重建，按当前播放时钟直接呈现已唱到的字 */
     refreshLyric() {
       if (this.lyrics) this.lyrics.setLine(this._line, true);
+    }
+
+    /* 销毁清理：只在 dispose() 的销毁路径调用，正常播放时不触发。
+       停 ticker、断开 ResizeObserver、释放 Pixi 资源、丢弃图层引用。 */
+    destroy() {
+      if (this._destroyed) return;
+      this._destroyed = true;
+      if (this.ro) { try { this.ro.disconnect(); } catch (e) { /* noop */ } this.ro = null; }
+      if (this.app) {
+        try { this.app.ticker.stop(); } catch (e) { /* noop */ }
+        try { this.app.destroy(); } catch (e) { /* noop */ }
+        this.app = null;
+      }
+      this.layers = [];
+      this.world = null;
+      this._line = null;
+      this._lineKey = '';
     }
 
     fps() { return this._fps; }

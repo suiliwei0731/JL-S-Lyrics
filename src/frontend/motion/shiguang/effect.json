@@ -1,0 +1,10 @@
+{
+  "id": "shiguang",
+  "name": "拾光",
+  "api": 1,
+  "size": [672, 378],
+  "entry": "index.html",
+  "lineFeed": "current",
+  "splitPer": 10,
+  "params": {}
+}

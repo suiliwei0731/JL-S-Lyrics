@@ -1,0 +1,10 @@
+{
+  "id": "cloud-song",
+  "name": "云歌",
+  "api": 1,
+  "size": [672, 252],
+  "entry": "index.html",
+  "lineFeed": "current",
+  "splitPer": 7,
+  "params": {}
+}

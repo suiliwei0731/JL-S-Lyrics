@@ -1,0 +1,10 @@
+{
+  "id": "splendid-chapter",
+  "name": "华章",
+  "api": 1,
+  "size": [672, 378],
+  "entry": "index.html",
+  "lineFeed": "current",
+  "splitPer": 7,
+  "params": {}
+}

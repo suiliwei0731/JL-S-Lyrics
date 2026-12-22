@@ -1,0 +1,10 @@
+{
+  "id": "star-strings",
+  "name": "星弦",
+  "api": 1,
+  "size": [672, 378],
+  "entry": "index.html",
+  "lineFeed": "pair",
+  "splitPer": 16,
+  "params": {}
+}

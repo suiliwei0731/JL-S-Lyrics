@@ -21,6 +21,15 @@ const MOCK_STATE = {
   align: 'left', triangle: true, tri_size: 26, line_gap: 14,
   lyric_mode: 'parallel', letter_rows: 1, letter_offset: 200,
   layout_zone: 'basic', motion_effect: 'star-strings',
+  // 仅浏览器预览（无 pywebview）时使用的清单；真实环境以 get_state().motion_effects 为准
+  motion_effects: [
+    { id: 'falling-rain', name: '落雨' },
+    { id: 'star-strings', name: '星弦' },
+    { id: 'cloud-song', name: '云歌' },
+    { id: 'splendid-chapter', name: '华章' },
+    { id: 'black-gold-dj', name: '黑金' },
+    { id: 'shiguang', name: '拾光' },
+  ],
   prev_rows: 1, next_rows: 2, scroll_speed: 0.45, offset_ms: 0,
   bg_color: '#00ff00', bg_mode: 'green', max_chars: 22,
   click_through: false, karaoke: false, karaoke_color: '#ff4d4d',
@@ -243,17 +252,57 @@ function applyLayoutFreeze(key) {
 }
 
 /* ---------- 布局模式：基础 / 动效 ---------- */
-// 动效注册表：一个动效一套代码，落地时在此登记 id 与卡片（截图见 frontend/img/effects/）
-const MOTION_EFFECTS = ['falling-rain', 'star-strings', 'cloud-song', 'splendid-chapter', 'black-gold-dj', 'shiguang'];
+// 皮肤清单来自 get_state().motion_effects（由 effect.json 扫描生成），此处不维护第二份。
+// 卡片截图属于 UI 资源，仍按 img/effects/<id>.png 对应。
+let motionCardsKey = null;
+
+function motionEffects(state) {
+  const s = state || S;
+  return Array.isArray(s.motion_effects) ? s.motion_effects : [];
+}
+
+function motionChoice(state) {
+  const list = motionEffects(state);
+  const s = state || S;
+  return list.some(e => e && e.id === s.motion_effect)
+    ? s.motion_effect
+    : (list.length && list[0].id ? list[0].id : '');
+}
+
+function renderMotionCards(state) {
+  const list = motionEffects(state);
+  const key = JSON.stringify(list);
+  if (key === motionCardsKey) return;  // 300ms 轮询不重建 DOM
+  motionCardsKey = key;
+  const box = $('fxList');
+  if (!box) return;
+  box.querySelectorAll('button.fx-card').forEach(el => el.remove());
+  const soon = box.querySelector('.fx-soon');
+  list.forEach(e => {
+    if (!e || !e.id) return;
+    const btn = document.createElement('button');
+    btn.className = 'fx-card';
+    btn.type = 'button';
+    btn.dataset.fx = e.id;
+    btn.setAttribute('aria-pressed', 'false');
+    const img = document.createElement('img');
+    img.className = 'fx-shot';
+    img.src = 'img/effects/' + e.id + '.png';
+    img.alt = '';
+    img.width = 176;
+    img.height = 88;
+    const name = document.createElement('span');
+    name.className = 'fx-name';
+    name.textContent = e.name || e.id;
+    btn.appendChild(img);
+    btn.appendChild(name);
+    box.insertBefore(btn, soon);
+  });
+}
 
 // 动效模式下除字体外全部参数由特效自身固定、不可自定义（冻结行的角标文案）。
 // 窗口设置页只保留鼠标模式与窗口置顶，背景恒为透明。
 const MOTION_FREEZE = '动效固定';
-
-// 新装没有记录时用列表第一位
-function motionChoice() {
-  return MOTION_EFFECTS.includes(S.motion_effect) ? S.motion_effect : MOTION_EFFECTS[0];
-}
 
 function isMotion() {
   return S.layout_zone === 'motion';
@@ -723,8 +772,8 @@ function syncUI(s) {
   syncPicker('layoutPicker', key);
   applyLayoutFreeze(key);
   applyZone(s.layout_zone === 'motion' ? 'motion' : 'basic');
-  setPressed('fxList', 'fx',
-    MOTION_EFFECTS.includes(s.motion_effect) ? s.motion_effect : MOTION_EFFECTS[0]);
+  renderMotionCards(s);
+  setPressed('fxList', 'fx', motionChoice(s));
 
   setPressed('prevSeg', 'prev', s.prev_rows);
   setPressed('nextSeg', 'next', s.next_rows);
@@ -847,11 +896,13 @@ bindSeg('zoneSeg', 'zone', v => {
   applyZone(zone);
   call('set_layout_zone', zone);
   if (zone === 'motion') {
-    // 新装没有动效记录，落到列表第一位并回写，保证浮窗拿到的动效是明确的
+    // 新装没有动效记录，落到清单第一位并回写，保证浮窗拿到的动效是明确的
     const fx = motionChoice();
-    S.motion_effect = fx;
-    setPressed('fxList', 'fx', fx);
-    call('set_motion_effect', fx);
+    if (fx) {
+      S.motion_effect = fx;
+      setPressed('fxList', 'fx', fx);
+      call('set_motion_effect', fx);
+    }
   }
 });
 

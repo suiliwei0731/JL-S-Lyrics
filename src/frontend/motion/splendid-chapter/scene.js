@@ -1,8 +1,9 @@
 /* 「华章」场景渲染：按 layout.js 的图层顺序搭出 DOM 场景（图片层 / 粒子层），再压一层歌词。
    与沙盒摆位台「动效验收」窗口同一套渲染（layer-motion / particle-layer / lyric-layer），
    区别只在这里直接读内嵌的 window.CB_LAYOUT，且不铺黑底 —— 动效窗口必须是真透明。
-   场景只搭一次，歌词由 bridge.js 按播放位置驱动 window.__fx。 */
-(function () {
+   场景只搭一次，由 skin.js 的 mount 调用本函数（只移动执行时机，内部顺序不变）；
+   歌词由 SDK 的 render 经 skin.js 按播放位置驱动 window.__fx。 */
+window.CB_BUILD_SCENE = function (clock) {
   'use strict';
   const L = window.CB_LAYOUT;
   const W = L.canvas.w, H = L.canvas.h;
@@ -51,6 +52,6 @@
   }
 
   // 歌词压在所有图层之上。素材目录与页面同在 assets/ 下，首字才能取到金拉丝贴图。
-  const fx = LyricLayer.mount(stage, { width: W, height: H, assets: 'assets/' });
+  const fx = LyricLayer.mount(stage, { width: W, height: H, assets: 'assets/', clock: clock });
   window.__fx = fx;
-})();
+};

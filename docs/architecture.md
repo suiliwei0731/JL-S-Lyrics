@@ -30,7 +30,7 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/app.py` | 程序入口、控制台/浮窗/worker 模式分派 |
 | `src/app_paths.py` | 只读资源路径、用户数据路径、旧数据目录迁移 |
 | `src/_version.py` | 应用、项目元数据与安装包的版本号单一来源 |
-| `src/core/config.py` | 配置默认值、字段校验、历史迁移、行型派生规则 |
+| `src/core/config.py` | 配置默认值、字段校验、历史迁移、行型派生规则、`effect.json` 动态扫描与校验 |
 | `src/core/ipc.py` | JSON 读取与“临时文件 + fsync + os.replace”原子写 |
 | `src/core/logging_setup.py` | 控制台、浮窗、worker 日志配置与轮转 |
 | `src/players.py` | 酷狗、网易云、QQ 音乐、汽水音乐、酷我的注册表与播放器差异配置（进度 / 歌词线路按这里的字段决定） |
@@ -42,15 +42,29 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/qrc_decoder.py` | QQ 音乐本地 QRC 解码：QMC 异或 + 三段 DES + zlib |
 | `src/ui/console_api.py` | 配置 setter、状态聚合、worker 看门狗、浮窗进程管理 |
 | `src/ui/screen_pick.py` | 屏幕取色（全屏透明取色层 + 十字光标 + GDI GetPixel），供取色器吸管使用 |
-| `src/ui/overlay_api.py` | 浮窗状态聚合、鼠标模式、窗口尺寸调整 |
+| `src/ui/overlay_api.py` | 浮窗状态聚合、鼠标模式、窗口尺寸调整、按 `layout_zone` / 动效切换页面 |
 | `src/ui/window.py` | pywebview/Win32 窗口辅助 |
 | `src/frontend/` | 页面 HTML、页面专属 CSS/JS、最小共用资源和图标；`motion/<特效>/` 是各动效自成一体的独立页面 |
 | `build/` | PyInstaller spec、NSIS 脚本、PowerShell 构建入口 |
-| `tests/` | 配置、IPC、歌词解析/匹配、播放状态和 QRC 解码测试 |
+| `tests/` | 配置、IPC、歌词解析/匹配、播放状态、QRC 解码测试，以及 SDK 契约、动效配置与迁移静态门禁 |
 
-控制台当前不渲染歌词预览；真实歌词渲染只在浮窗页面。`shared.css` 和 `shared.js` 只保存两页真正共用的内容，页面特有的 `livePos`、主题变量和渲染逻辑不强行合并。
+控制台当前不渲染歌词预览；真实歌词渲染只在浮窗页面。`frontend/css/shared.css` 和 `frontend/js/shared.js` 只保存两页真正共用的内容，页面特有的 `livePos`、主题变量和渲染逻辑不强行合并。
 
-pywebview 加载本地页面时会以**该页面所在目录**为根起一个本地 HTTP 服务，页面里 `../` 一类的越界相对路径会 404。所以每个动效页面（含它自己的 `vendor/` 三方库）都必须完整放在 `frontend/motion/<特效>/` 目录内，不能跨目录共用静态资源。动效页统一拆成渲染逻辑（`engine.js`）与主题（`theme.js`）两层，新增相似款只重写主题，契约与登记步骤见 `frontend/motion/README.md`。
+浮窗页面由 `app.py` 用 `as_uri()` 生成 `file://` URL 交给 pywebview 直载，运行时换肤同理用
+`CoreWebView2.Navigate(file://)`；pywebview 对 `file://` 不会启动内置 HTTP 服务，因此跨皮肤目录的
+`../sdk/jl-sdk.js` 可正常加载（S0 真浮窗 Spike 已验证）。pywebview 只在 `original_url` 是普通本地路径
+（或 `about:blank` 等值）时才以窗口 URL 的公共目录为根起本地 HTTP 服务，那种情况下 `../` 越界相对路径会 404；
+当前项目未使用该路径，旧「目录必须完全自包含」的约束不再适用。
+
+动效页里公共能力（宿主数据、拆句、播放时钟、生命周期、窗口拖动）由唯一 SDK
+`frontend/motion/sdk/jl-sdk.js` 提供，每套皮肤保留自己的 `effect.json`、`index.html`、`skin.js` 与原有资源；
+配置唯一来源与接口契约见 `frontend/motion/README.md`。
+
+皮肤配置不再硬编码：`core/config.py` 动态扫描各皮肤目录的 `effect.json`（稳定排序、`(id, mtime)` 缓存、
+校验跳过与默认回退），`FIELD_RULES["motion_effect"]` 的枚举随扫描结果生成；
+`overlay_api.get_state()` 用 `motion` 只下发当前皮肤配置（运行数据仍在顶层字段），
+`console_api.get_state()` 用 `motion_effects` 下发卡片清单，控制台卡片由前端按接口生成。
+六套皮肤的旧 `bridge.js` 已删除，取句、时钟、轮询、拖动全部收口到 SDK。
 
 ## 3. 文件 IPC
 
@@ -66,7 +80,7 @@ pywebview 加载本地页面时会以**该页面所在目录**为根起一个本
 | `state.json` | worker | 控制台、浮窗 | 播放快照、歌词行、歌词状态、快照时间 |
 | `cmd.json` | 控制台 | worker | 一次性命令，例如强制重新搜索歌词 |
 | `cache/` | 歌词提供器 | 歌词提供器 | 歌词磁盘缓存 |
-| `lyrics/` | 用户 / 控制台 | 歌词提供器 | 自定义歌词目录（`local_lyric_dir` 可指向别处），三个播放器共用 |
+| `lyrics/` | 用户 / 控制台 | 歌词提供器 | 自定义歌词目录（`local_lyric_dir` 可指向别处），所有播放器共用 |
 | `*.log` | 各进程 | 维护人员 | 运行与异常证据 |
 
 所有 JSON 写盘必须经过 `core.ipc.atomic_write_json`，读取失败时调用方沿用最后一次有效快照，避免配置或歌词闪烁。新增配置字段必须同时更新 `DEFAULTS`、`FIELD_RULES`、读取端和保存端。
@@ -78,7 +92,7 @@ pywebview 加载本地页面时会以**该页面所在目录**为根起一个本
 - `lyric_status`、`lyric_error`、`lines`；
 - 每行歌词包含 `start_ms`、`end_ms`、`text`，逐字歌词还包含 `words`。
 
-`position_ms` 是采集快照位置，不是前端实时时钟。浮窗只在播放中且快照滞后小于 2 秒时做本地外推，`offset_ms` 只在浮窗 `livePos` 应用一次。
+`position_ms` 是采集快照位置，不是前端实时时钟。基础页 `overlay.js` 的 `livePos` 只在播放中且快照滞后小于 2 秒时做本地外推，`offset_ms` 只应用一次；动效页由唯一 SDK 的 `Clock` 承担同一职责，`ctx.clock.position()` 的结果已包含一次 `offset_ms`，皮肤不得再加偏移或自建第二套时钟。两者还都遵守「反向回退 <600ms 视为抖动忽略」与「本地外推封顶 1s」。
 
 ## 4. 歌词与渲染链路
 
@@ -87,8 +101,10 @@ pywebview 加载本地页面时会以**该页面所在目录**为根起一个本
   → player/state.py 检测歌曲与进度
   → lyrics/provider.py 自定义歌词目录 → 本播放器本地缓存 → 本播放器在线来源 → lrclib
   → 解析为统一 lines / words 并写入 state.json
-  → overlay.js 的 livePos + findIdx 定位当前行
-  → 行样式、滚动、尺寸测量、KTV 扫光或逐字模糊
+  ├─ 基础页：overlay.js 的 livePos + findIdx 定位当前行
+  │           → 行样式、滚动、尺寸测量、KTV 扫光或逐字模糊
+  └─ 动效页：SDK 的 Clock + splitLines + findIdx 组装 frame
+              → skin.js 的 render(frame) → 皮肤自绘（渲染技术自主）
 ```
 
 歌词时间戳只能由解析层生成；单句字数（超长句在显示层拆成多句）、对齐、扇形和信笺只改变显示层，不改 `start_ms`、`end_ms` 或 `words`。浮窗高度通过隐藏测量盒按真实字体和宽度测量，不能按字符数估算。

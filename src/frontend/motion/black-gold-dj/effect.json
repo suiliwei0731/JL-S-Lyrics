@@ -1,0 +1,10 @@
+{
+  "id": "black-gold-dj",
+  "name": "黑金",
+  "api": 1,
+  "size": [672, 378],
+  "entry": "index.html",
+  "lineFeed": "current",
+  "splitPer": 12,
+  "params": {}
+}

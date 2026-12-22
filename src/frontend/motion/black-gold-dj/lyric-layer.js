@@ -300,7 +300,7 @@ const LyricLayer = (() => {
   // 挂到画布上：setLine 只负责给「当前句 + 这一刻的位置」，帧由自己补。
   // 正式页面的状态轮询约 10 次/秒，直接重绘会让入场只有 10 帧；这里在两次轮询之间
   // 按本地时钟外推位置，下一轮 setLine 到达时重新对时（位置不变即暂停，停在原地）。
-  function mount(host, { width, height, assets, lyricTheme }) {
+  function mount(host, { width, height, assets, lyricTheme, clock }) {
     const style = lyricTheme === 'black-gold-dj' ? DJ : S;
     let font = style.font;
     const doc = host.ownerDocument, win = doc.defaultView;
@@ -320,7 +320,8 @@ const LyricLayer = (() => {
     function frame() {
       raf = 0;
       if (!line || !moving) return;
-      pos = anchor + (win.performance.now() - anchorAt);
+      // 唯一时间基准：SDK 的 clock.position()（已含 offset / 暂停 / 外推规则）
+      pos = (clock && clock.position) ? clock.position() : anchor + (win.performance.now() - anchorAt);
       draw();
       raf = win.requestAnimationFrame(frame);
     }
@@ -341,6 +342,8 @@ const LyricLayer = (() => {
       split: lines => splitLines(lines, style.per),
       setFont(family) { font = family ? `"${family}",${style.font}` : style.font; if (style.spark) fontCss = font; },
       stop() { line = null; stopLoop(); draw(); },
+      // 销毁清理：只在 dispose() 的销毁路径调用，不改正常播放时的动画调度
+      destroy() { line = null; stopLoop(); if (c.parentNode) c.parentNode.removeChild(c); },
       style,
     };
     // 贴图晚到：加载完把当前这句补画一遍

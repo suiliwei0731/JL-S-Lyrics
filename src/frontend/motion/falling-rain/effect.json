@@ -1,0 +1,10 @@
+{
+  "id": "falling-rain",
+  "name": "落雨",
+  "api": 1,
+  "size": [672, 378],
+  "entry": "index.html",
+  "lineFeed": "current",
+  "splitPer": 22,
+  "params": {}
+}

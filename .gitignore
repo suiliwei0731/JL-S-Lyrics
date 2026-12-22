@@ -61,6 +61,9 @@ AGENTS.md
 
 # WorkBuddy 本地记忆与会话数据（不入库）
 .workbuddy/
-规范.md
+
 # 内部评审稿（不公开）
 docs/ui-proposal.md
+
+# 内部发版人工回归清单（本机使用，不公开；发版流程见 release-flow 技能）
+docs/regression-checklist.md

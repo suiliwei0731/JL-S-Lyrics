@@ -98,6 +98,9 @@ class OverlayApi:
             pass
         out["overlay_open"] = True
         out["version"] = VERSION
+        # 皮肤配置唯一通道：只给配置，运行数据仍在顶层（避免两份真相）。
+        # layout_zone=basic 时同样返回当前所选皮肤配置，切页瞬间数据结构保持稳定。
+        out["motion"] = config.motion_config(out.get("motion_effect"))
         return json.dumps(out, ensure_ascii=False)
 
     def _switch_mode(self, click_through):

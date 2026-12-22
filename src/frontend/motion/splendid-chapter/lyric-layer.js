@@ -275,7 +275,7 @@ const LyricLayer = (() => {
   }
 
   // 挂到画布上：被动重绘，谁调用 setLine 谁负责节奏（正式引擎按播放位置驱动）
-  function mount(host, { width, height, assets }) {
+  function mount(host, { width, height, assets, clock }) {
     const doc = host.ownerDocument, win = doc.defaultView;
     ctxDoc = doc;
     setAssets(assets);
@@ -295,7 +295,8 @@ const LyricLayer = (() => {
     function frame() {
       raf = 0;
       if (!line || !moving) return;
-      pos = anchor + (win.performance.now() - anchorAt);
+      // 唯一时间基准：SDK 的 clock.position()（已含 offset / 暂停 / 外推规则）
+      pos = (clock && clock.position) ? clock.position() : anchor + (win.performance.now() - anchorAt);
       draw();
       raf = win.requestAnimationFrame(frame);
     }
@@ -316,6 +317,8 @@ const LyricLayer = (() => {
       split: lines => splitLines(lines, S.per),
       setFont(family) { const css = family ? `"${family}",${S.font}` : S.font; if (css !== fontCss) fontCss = css; },
       stop() { line = null; stopLoop(); draw(); },
+      // 销毁清理：只在 dispose() 的销毁路径调用，不改正常播放时的动画调度
+      destroy() { line = null; stopLoop(); if (c.parentNode) c.parentNode.removeChild(c); },
       style: S,
     };
     // 贴图晚到：加载完把当前这句补画一遍

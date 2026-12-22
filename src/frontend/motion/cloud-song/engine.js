@@ -132,7 +132,9 @@ CB.splitLines = function (lines, per) {
  return out;
 };
 
-CB.brocade = function (T) {
+CB.brocade = function (T, opts) {
+// SDK 统一时钟；没有 SDK 的沙盒/离屏脚本仍走下面的本地外推（兼容调试工具）
+const sdkClock = (opts && opts.clock) || null;
 const W = T.size[0], H = T.size[1];
 const canvas = document.querySelector('#stage canvas');
 canvas.width = W * dpi; canvas.height = H * dpi;
@@ -461,7 +463,7 @@ function paint(t) {
 // 循环：用户要求减少动效或标签页不可见时停下，回到前台自动续上
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 let run = !quiet.matches, elapsed = 0, last = 0, request = 0;
-function tick(now) { if (last) elapsed += Math.min(.1, (now - last) / 1000); last = now; if (posAdvancing) posMs = posBase + (now - posAt); paint(elapsed); request = requestAnimationFrame(tick); }
+function tick(now) { if (last) elapsed += Math.min(.1, (now - last) / 1000); last = now; if (sdkClock) posMs = sdkClock.position(); else if (posAdvancing) posMs = posBase + (now - posAt); paint(elapsed); request = requestAnimationFrame(tick); }
 function sync() { cancelAnimationFrame(request); last = 0; paint(elapsed); if (run && !document.hidden) request = requestAnimationFrame(tick); }
 quiet.onchange = () => { run = !quiet.matches; sync(); };
 document.addEventListener('visibilitychange', sync);
@@ -479,6 +481,8 @@ return {
  applyFont: fam => { const css = fam ? `"${fam}",${T.lyric.font}` : T.lyric.font; if (css !== fontCss) fontCss = css; },
  // 停表：只在离屏截图核对画面时用，正常路径由 prefers-reduced-motion 与可见性控制
  stop: () => { run = false; cancelAnimationFrame(request); },
+ // 销毁清理：只在 dispose() 的销毁路径调用，不改变正常播放时的动画调度与渲染结果
+ destroy: () => { run = false; cancelAnimationFrame(request); document.removeEventListener('visibilitychange', sync); quiet.onchange = null; line = null; },
  paint
 };
 };

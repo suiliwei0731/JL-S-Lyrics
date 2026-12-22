@@ -305,30 +305,8 @@
         <!-- 动效模式：点选卡片即应用，每张卡片一个独立动效 -->
         <div class="group fx-group" id="motionGroup" hidden>
           <div class="fx-list" id="fxList" role="group" aria-label="动效选择">
-            <button class="fx-card" type="button" data-fx="falling-rain" aria-pressed="false">
-              <img class="fx-shot" src="img/effects/falling-rain.png" alt="" width="176" height="88">
-              <span class="fx-name">落雨</span>
-            </button>
-            <button class="fx-card" type="button" data-fx="star-strings" aria-pressed="false">
-              <img class="fx-shot" src="img/effects/star-strings.png" alt="" width="176" height="88">
-              <span class="fx-name">星弦</span>
-            </button>
-            <button class="fx-card" type="button" data-fx="cloud-song" aria-pressed="false">
-              <img class="fx-shot" src="img/effects/cloud-song.png" alt="" width="176" height="88">
-              <span class="fx-name">云歌</span>
-            </button>
-            <button class="fx-card" type="button" data-fx="splendid-chapter" aria-pressed="false">
-              <img class="fx-shot" src="img/effects/splendid-chapter.png" alt="" width="176" height="88">
-              <span class="fx-name">华章</span>
-            </button>
-            <button class="fx-card" type="button" data-fx="black-gold-dj" aria-pressed="false">
-              <img class="fx-shot" src="img/effects/black-gold-dj.png" alt="" width="176" height="88">
-              <span class="fx-name">黑金</span>
-            </button>
-            <button class="fx-card" type="button" data-fx="shiguang" aria-pressed="false">
-              <img class="fx-shot" src="img/effects/shiguang.png" alt="" width="176" height="88">
-              <span class="fx-name">拾光</span>
-            </button>
+            <!-- 皮肤卡片由 console.js 依据 get_state().motion_effects 生成；
+                 名称取接口 name，截图沿用 img/effects/<id>.png -->
             <div class="fx-card fx-soon">
               <span class="fx-shot fx-soon-shot" aria-hidden="true">…</span>
               <span class="fx-name">更多动效敬请期待……</span>

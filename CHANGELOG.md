@@ -1,8 +1,60 @@
 # 更新日志
 
-## v1.1.5（2026-12-21)
+## v1.1.6（2026-12-22）
 
-（待填写）
+第一阶段架构统一：SDK、宿主数据通道、六套皮肤接口与基础运行规范统一。**不改变原有皮肤的视觉表现与播放行为，不新增皮肤、不新增功能。**
+
+1. 建立全项目唯一 SDK `src/frontend/motion/sdk/jl-sdk.js`：`window.JL`（`api` / `version` / `splitLines`）、
+   原算法拆句、宿主注入等待、约 10Hz 轮询重入保护、统一播放时钟（以 `playing` 判定暂停、`lag<2s` 外推、
+   本地外推封顶 1s、反向 600ms 阈值、offset 只应用一次、`title|artist` 切歌重置）、
+   `ctx` / `frame` 数据契约、皮肤生命周期与窗口拖动。
+2. `effect.json` 成为皮肤配置唯一声明来源（六套各一份）；`core/config.py` 动态扫描、稳定排序、
+   `(id, mtime)` 缓存、校验跳过与默认回退，`motion_effect_spec` 签名不变、枚举动态生成。
+3. `overlay_api.get_state()` 新增 `motion`（只放当前皮肤配置，运行数据仍在顶层，basic 模式仍返回）；
+   `console_api.get_state()` 新增 `motion_effects`，控制台卡片由接口生成，截图仍按 `img/effects/<id>.png`。
+4. 六套皮肤迁入 `skin.js` 的 `window.JL_SKIN`（`mount` / `render` / `dispose`），`index.html` 引入
+   `../sdk/jl-sdk.js`；引擎内部时钟统一改读 `ctx.clock.position()`；补齐销毁清理钩子；
+   保留 `window.__fx` / `__lm` / `CB_THEME` 调试句柄；删除六份旧 `bridge.js`。
+5. 文档与规范定稿：`src/frontend/motion/README.md`（渲染技术自主原则、旧拆句接口处理边界、
+   SDK 契约与范围控制）、`docs/architecture.md`；另有本机内部资料 `规范.md` 与动效落地技能说明
+   （均不入库）。
+6. 对外皮肤开发标准 `docs/skin-development.md` 落地（AI 与社区用户共用一份），并完成全项目文档校对：
+   `docs/development.md`、`docs/architecture.md`、根 `README.md`、`AGENTS.md` 与本地技能同步；
+   `docs/regression-checklist.md` 转为本机内部清单，不再随仓库分发。
+7. 安装器 `build/bootstrapper.ps1` 增加磁盘空间预检与错误提示汉化（不改变安装流程与下载地址）。
+
+### 修改文件清单
+
+- Python：`src/core/config.py`、`src/ui/overlay_api.py`、`src/ui/console_api.py`、`src/_version.py`
+- 控制台前端：`src/frontend/js/console.js`、`src/frontend/console.html`
+- SDK（新增）：`src/frontend/motion/sdk/jl-sdk.js`
+- 六套皮肤（各新增 `effect.json`、`skin.js`；改 `index.html`；删 `bridge.js`）：
+  `cloud-song`、`shiguang`、`star-strings`、`falling-rain`、`splendid-chapter`、`black-gold-dj`
+- 引擎时钟 / 生命周期适配：`shiguang/src/engine.js`、`shiguang/src/config.js`、
+  `cloud-song/engine.js`、`star-strings/src/engine.js`、`falling-rain/src/engine.js`、
+  `splendid-chapter/scene.js`、`splendid-chapter/lyric-layer.js`、
+  `black-gold-dj/scene.js`、`black-gold-dj/lyric-layer.js`（另两处 `config.js` 仅注释澄清）
+- 测试（新增）：`tests/test_motion_config.py`、`tests/test_sdk_contract.py`、`tests/test_motion_migration.py`
+- 文档：`src/frontend/motion/README.md`、`docs/architecture.md`、`docs/skin-development.md`、
+  `docs/development.md`、`README.md`、`.gitignore`、本文件；
+  本机内部资料（不入库）：`规范.md`、`.agents/skills/motion-effect-authoring/SKILL.md`
+- 构建脚本：`build/bootstrapper.ps1`、`build/release.py`（CHANGELOG 标题括号与入库说明校对）
+
+### 测试报告
+
+| 项目 | 结果 |
+| --- | --- |
+| `ruff check src tests` | 通过 |
+| `pytest -q` | 140 passed / 2 skipped（两条需交互桌面） |
+| SDK 行为测试（Node + vm，19 项） | 19/19 通过：`splitLines` 与旧 `CB.splitLines` / `LM.splitLines` 14 个用例逐例一致（KRC `words`、空格边界、缺 `end_ms`、`retime`、末段收口、非法 `per`）；时钟 12 场景（暂停/恢复/正反向 Seek/599–600ms/lag 1.99–2.0s/外推 1s 封顶/切歌/offset）；注入等待、异步 mount、dispose 一次、拆句缓存、`lineFeed` 三模式、非法 `splitPer`、拖动、脚本限制 |
+| S0 真浮窗 Spike | 通过：`file://` 直载、`../sdk` 200、`pywebview.api` 注入、透明与尺寸；HTTP 根对照组复现 404 |
+| S3 拾光试点 | 冷启动 / 换肤双路径均通过：`window.JL`、SDK 时钟、引擎 ready、歌词渲染、字体、透明、`begin_drag` |
+| S4 逐套运行验证 | 六套全部通过：SDK 与皮肤接口、调试句柄、无页面错误；星弦 pair 的 `next` 正常 |
+| S5 真浮窗六套切换回归 | 六套 × 10 场景（播放 / 暂停 / 继续 / Seek / 切歌 / 无歌词 / 纯音乐 / 长句 / 字体切换 / 下一句）全部通过，零页面错误 |
+| 视觉对照 | 六套改造前/后同状态截图：窗口尺寸、文字位置、字体、颜色、边缘裁切、资源与图层顺序一致；像素差异集中在文字抗锯齿、流光/粒子/均衡器等动画相位，均值 4–14/255，无结构性差异 |
+
+证据等级：静态调用关系与运行时接口均已确认，真 WebView2 浮窗实际运行已验证；动画连续性未逐帧录制，
+真实鼠标人工拖动仍需手动复核（自动化等价检查已确认 `begin_drag` 由 SDK 调用）。
 
 ## v1.1.5（2026-12-21）
 
@@ -12,17 +64,13 @@
 4. 「关于」页联系作者改为微信 / 抖音 / 网易邮箱图标，悬浮可看二维码并复制账号。
 5. 控制台窗口加高，设置项显示更完整。
 
-## v1.1.4（2026-12-21)
+## v1.1.4（2026-12-21）
 
-（待填写）
+（无单独变更记录）
 
-## v1.1.3（2026-12-20)
+## v1.1.3（2026-12-20）
 
-（待填写）
-
-## v1.1.2（2026-12-20)
-
-（待填写）
+（无单独变更记录）
 
 ## v1.1.2（2026-12-20）
 

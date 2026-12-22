@@ -136,6 +136,8 @@ class Api:
             self._overlay_proc is not None and self._overlay_proc.poll() is None
         )
         out["version"] = VERSION
+        # 控制台卡片清单来自同一份 effect.json 扫描结果，不再由前端硬编码
+        out["motion_effects"] = config.motion_effects_list()
         return json.dumps(out, ensure_ascii=False)
 
     def begin_drag(self):
