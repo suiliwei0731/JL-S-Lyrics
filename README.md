@@ -1,5 +1,13 @@
 # 简流歌词工具（正式版）
 
+<p align="center">
+  <a href="https://jl-s-1432296263.cos.ap-guangzhou.myqcloud.com/JL-S-PLT-Bootstrapper.exe">
+    <img src="https://img.shields.io/badge/%E7%AB%8B%E5%8D%B3%E4%B8%8B%E8%BD%BD%E5%AE%89%E8%A3%85%E5%99%A8-JL--S--PLT--Bootstrapper.exe-7c5cff?style=for-the-badge&logo=windows&logoColor=white" alt="立即下载安装器 JL-S-PLT-Bootstrapper.exe" height="46">
+  </a>
+</p>
+
+<p align="center">点击上方按钮直接下载 · Windows 10 / 11 x64 · 只需一个文件，版本通用</p>
+
 **让直播画面里的歌词，像 MV 一样跟着唱。**
 
 一款为唱歌直播打造的歌词工具：支持酷狗音乐、网易云音乐、QQ 音乐、汽水音乐、酷我音乐，歌词跟着歌曲实时滚动，文字样式、版式与场景动效都能自由搭配；歌词显示在独立浮窗里，直接加进抖音直播伴侣的画面，不用把整个播放器投出去。
