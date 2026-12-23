@@ -7,8 +7,9 @@
 - **AI 协作工具**：把「硬约束」与「验收门禁」两节当作必须遵守的规则，不要凭已有皮肤的实现推测契约。
 - **社区开发者**：按「开发流程」一节逐步操作，「最小骨架」与 `skin.js` 模板可直接复制使用。
 
-第一阶段架构统一（唯一 SDK、`effect.json` 唯一配置来源、宿主数据通道统一、控制台动态清单、
-统一生命周期 / 时钟 / 拆句）已经完成。**后续任何新皮肤都必须接入这套架构，不得另起一套 bridge、时钟或拆句实现。**
+第一阶段架构统一（唯一 SDK、`effect.json` 唯一页面配置来源 + `catalog.json` 集中展示元数据、
+宿主数据通道统一、控制台动态清单、统一生命周期 / 时钟 / 拆句）已经完成。**后续任何新皮肤都必须
+接入这套架构，不得另起一套 bridge、时钟或拆句实现。**
 
 ## 0. 权威来源与优先级
 
@@ -59,11 +60,13 @@ WebGL、SVG、自定义引擎或其组合；只要遵守统一数据接口与生
 ## 2. 最小骨架
 
 ```
-src/frontend/motion/<皮肤 id>/
-├── effect.json       # 必需：配置唯一声明来源
-├── index.html        # 必需：引入 SDK 与 skin.js
-├── skin.js           # 必需：window.JL_SKIN
-└── <自有资源>        # 引擎、主题、图片、字体、vendor 等，路径以本目录为根
+src/frontend/motion/
+├── catalog.json      # 控制台卡片展示元数据集中表（名称/作者/售价/风格/标签/时间/推荐位）
+└── <皮肤 id>/
+    ├── effect.json   # 必需：页面/接口配置唯一声明来源
+    ├── index.html    # 必需：引入 SDK 与 skin.js
+    ├── skin.js       # 必需：window.JL_SKIN
+    └── <自有资源>    # 引擎、主题、图片、字体、vendor 等，路径以本目录为根
 ```
 
 `src/frontend/motion/sdk/jl-sdk.js` 是全项目唯一 SDK，**不要复制、不要修改、不要在皮肤目录内放第二份**。
@@ -74,7 +77,7 @@ src/frontend/motion/<皮肤 id>/
 皮肤目录名按 `sorted()` 排序决定控制台卡片顺序；展示名取 `effect.json.name`，
 卡片截图固定为 `src/frontend/img/effects/<id>.png`。
 
-## 3. `effect.json`：配置唯一来源
+## 3. `effect.json`：页面/接口配置唯一来源
 
 ### 3.1 字段表
 
@@ -88,6 +91,10 @@ src/frontend/motion/<皮肤 id>/
 | `lineFeed` | string | `current` \| `pair` \| `words` |
 | `splitPer` | int | 正整数，SDK 拆句字数 |
 | `params` | object | 透传到 `ctx.params`；`api 1` 固定写 `{}` |
+
+名称、作者、价格、风格、标签、发布时间、推荐位等**展示元数据由两份表承载**（见 3.3）：
+每套皮肤的 `effect.json` 存作者侧设置，`src/frontend/motion/catalog.json` 是工具收集表并维护「热门」推荐位；
+当前阶段卡片显示以集中表为准。
 
 示例：
 
@@ -115,14 +122,60 @@ src/frontend/motion/<皮肤 id>/
   目标文件必须存在。
 - `lineFeed` 必须属于 `current` / `pair` / `words`。
 
-### 3.3 生效时机与回退
+### 3.3 展示元数据集中表 `catalog.json`
+
+控制台卡片上显示的名称、作者、售价、风格标签、发布时间与「Hot」推荐角标属于**展示元数据**，由两份表共同承载：
+
+- **每套皮肤的 `effect.json`**：作者侧设置，写 `name` / `author` / `price` / `style` / `tags` / `uploaded_at`
+  （除「热门」`recommended` 外的同名字段），方便后续做数据同步；"作者的设置" 不在皮肤里写 `recommended`。
+- **`src/frontend/motion/catalog.json`**：工具收集表，`effects.<皮肤 id>` 下记录同样字段并额外维护
+  `recommended`（热门推荐位）。该文件位于 `src/frontend/` 内，随安装包整目录打包，改表后重新封装发版即所有用户同步。
+
+当前阶段**卡片显示以 `catalog.json` 为准**（表里有该皮肤条目就整条采用）；catalog 没有该皮肤条目时，
+回退读取 `effect.json` 的同名字段。后端对两份表的字段用同一套校验规则，单字段写错只回退该字段并记 warning。
+
+| 字段 | 类型 | 规则 |
+| --- | --- | --- |
+| `author` | string | 可选，来源/作者，缺省 `"匿名"`；悬浮详情「作者」最多显示前 8 个字，超出用「…」截断 |
+| `price` | number | 可选，`0.00`–`9.99`（只有个位 + 两位小数），缺省 `0.0`；**只写数字，`0.00` 即免费，不另写「免费」字段，免费/收费由价格派生**；也接受数字字符串（如 `"3.50"`），超过 `9.99` 钳到 `9.99` 并记 warning，不会误变免费；非法值按 `0.00` 并记 warning |
+| `style` | string | 可选，`红歌` \| `简约` \| `朴素` \| `复古`；缺省 `""`，留空或写错都不参与「风格」筛选 |
+| `tags` | string[] | 可选，最多 6 项、每项 1–4 字的自由标签；空项或超过 4 字的项不显示，悬浮详情「标签」只显示前 3 个 |
+| `uploaded_at` | string | 可选，`YYYY.MM.DD HH:MM`（如 `2026.12.21 09:51`），缺省 `""`；「上传时间最新」排序用，后端派生 `upload_ts`，悬浮详情「发布时间」按同一样式显示；非法值置空并记 warning |
+| `recommended` | bool | 仅 `catalog.json` 维护（工具侧「热门」推荐位），缺省 `false`；卡片左上角显示红底白字「Hot」三角角标；「热门推荐」排序 = 热门在前，同一档位（同为热门或同为非热门）按发布时间最新排序 |
+
+> `name` 同样由两份表承载：catalog 里写了 `name` 则覆盖 `effect.json` 的 `name`（卡片与运行配置都用它），不写则沿用 `effect.json` 的 `name`。
+> `hot` 字段已停用（暂无真实热度数据），两份表里都不写；`recommended` 与发布时间承担「热门推荐」排序。
+
+```json
+{
+  "effects": {
+    "my-skin": {
+      "name": "示例皮肤",
+      "author": "官方制作",
+      "price": 0.0,
+      "style": "简约",
+      "tags": ["民族风", "蓝色"],
+      "uploaded_at": "2026.12.21 09:51",
+      "recommended": false
+    }
+  }
+}
+```
+
+- 表里没有该皮肤条目时，回退读取 `effect.json` 的同名字段（兼容旧写法），再缺省取默认值。
+- 表里单个字段写错（如 `price: -1`）只回退该字段默认值并记 `logger.warning`，**不丢整条、不影响皮肤本身加载**；
+  整个文件坏 JSON 同理，回退 `effect.json` / 默认值，不阻塞启动。
+- 表按 `(路径, mtime)` 缓存，修改后下一次成功的 `get_state()` 生效。
+- 价格一律为数值，免费由 `price <= 0` 判定，不得写「免费」标签。
+
+### 3.4 生效时机与回退
 
 - 扫描按目录名稳定排序，缓存键为 `(id, mtime)`；修改 `effect.json` 后 mtime 变化才会重读。
 - `splitPer` / `lineFeed` 变更在**下一次成功的 `get_state()`** 生效，SDK 立即按新配置重拆当前歌词。
 - `size` / `entry` 仅在**切换到该皮肤**（浮窗 Navigate）时生效。
 - 选中的 id 无效时，回退到 `star-strings`（若有效）否则有效列表第一项；全部无效时动效模式安全降级。
-- 前端**不得自行读取 `effect.json`**；配置由 `get_state().motion` 下发，控制台清单由
-  `console_api.get_state().motion_effects` 下发。
+- 前端**不得自行读取 `effect.json` 或 `catalog.json`**；配置由 `get_state().motion` 下发，
+  控制台清单由 `console_api.get_state().motion_effects` 下发。
 
 `splitPer` 缺失 / 0 / 负数 / 非数字时 SDK 不拆句、保留原始歌词并 `console.warn`（含皮肤 ID 与原因），
 不允许静默使用一个默认字数。
@@ -237,7 +290,7 @@ frame = {
 | 编号 | 约束 |
 | --- | --- |
 | R1 | 不新增 / 复制 / 修改 `sdk/jl-sdk.js`；皮肤只通过 `window.JL` 与 `window.JL_SKIN` 接入 |
-| R2 | `effect.json` 是配置与登记的唯一来源；不改 `core/config.py`、`console.js`、`console.html` 的清单 |
+| R2 | `effect.json` 是页面/接口配置与登记的唯一来源，展示元数据集中在 `motion/catalog.json`；不改 `core/config.py`、`console.js`、`console.html` 的清单 |
 | R3 | 无 `bridge.js`；不在皮肤内实现 `api.get_state` 轮询、`livePos()`、`findIdx()` 或第二套播放时钟 |
 | R4 | `frame.pos` / `ctx.clock.position()` 已含 `offset_ms`；皮肤与引擎不得再加偏移，不得再维护时钟 |
 | R5 | 不调用 `splitLines()` / `split()` 二次拆句；`window.JL.splitLines` 是唯一生产拆句实现 |
@@ -270,7 +323,8 @@ R1–R5、R7–R8 已有对应静态门禁：`tests/test_motion_migration.py`、
 ### 路径 B：社区开发者（克隆仓库，直接从 `src/` 开始）
 
 1. 在 `src/frontend/motion/` 下建目录，id 用小写英文 + 连字符，且全局唯一。
-2. 写 `effect.json`（按第 3 节），确认 `id` 与目录名一致、`entry` 指向存在的页面。
+2. 写 `effect.json`（按第 3 节），确认 `id` 与目录名一致、`entry` 指向存在的页面；卡片展示元数据
+   统一加到 `src/frontend/motion/catalog.json` 的 `effects.<id>`（不写时取默认值，不影响加载）。
 3. 写 `index.html`（按第 4 节）与自有资源；引用 `../sdk/jl-sdk.js`。
 4. 写 `skin.js`（按第 5 节模板），实现自己的渲染引擎，`mount` 内建场景、`render` 消费 `frame`、
    `dispose` 清理。
@@ -337,7 +391,8 @@ node --check src\frontend\motion\<皮肤 id>\skin.js   # 有 Node.js 时
 
 在本仓库处理「新增 / 改造动效皮肤」类任务时，把下面这段当作执行前提：
 
-> 先读 `docs/skin-development.md` 与 `src/frontend/motion/README.md`；以 `effect.json` 为唯一配置来源，
+> 先读 `docs/skin-development.md` 与 `src/frontend/motion/README.md`；页面/接口配置以 `effect.json` 为唯一来源、
+> 展示元数据以 `motion/catalog.json` 为唯一来源，
 > 以 `skin.js` 的 `window.JL_SKIN`（mount / render / dispose）为唯一入口，通过 SDK 拿宿主数据、
 > 拆句、时钟与拖动。不复制 SDK、不写 bridge、不二次拆句、不建第二套时钟、不改无关引擎代码，
 > 不改场景内部初始化顺序与随机数顺序，不改正常播放期间的动画调度与渲染结果。

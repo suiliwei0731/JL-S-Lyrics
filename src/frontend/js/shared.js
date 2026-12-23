@@ -5,4 +5,5 @@ const PLAYER_NAMES = {
   qq: 'QQ音乐',
   soda: '汽水音乐',
   kuwo: '酷我音乐',
+  wesing: '全民K歌',
 };

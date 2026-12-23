@@ -33,8 +33,12 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/core/config.py` | 配置默认值、字段校验、历史迁移、行型派生规则、`effect.json` 动态扫描与校验 |
 | `src/core/ipc.py` | JSON 读取与“临时文件 + fsync + os.replace”原子写 |
 | `src/core/logging_setup.py` | 控制台、浮窗、worker 日志配置与轮转 |
-| `src/players.py` | 酷狗、网易云、QQ 音乐、汽水音乐、酷我的注册表与播放器差异配置（进度 / 歌词线路按这里的字段决定） |
+| `src/players.py` | 酷狗、网易云、QQ 音乐、汽水音乐、酷我、全民K歌的注册表与播放器差异配置（进度 / 歌词线路按这里的字段决定） |
 | `src/player/state.py` | 播放状态采样、进度锚点、切歌检测、歌词搜索触发 |
+| `src/player/uia_value_progress.py` | 全民K歌 UIA `ValuePattern` 千分数进度、时间文本总时长与停滞判暂停 |
+| `src/player/wesing_log_meta.py` | 全民K歌诊断日志（UTF-16LE）只读解析 `StartKSong` 的歌名/歌手，按窗口标题交叉验证 |
+| `src/lyrics/wesing_cache.py` | 全民K歌本地 QRC 逐字歌词缓存（跳过 `[offset:0]\n` 明文头后复用 `qrc_decoder`） |
+| `src/player/audio_progress.py` | 酷我 / 网易云回环音频与本地缓存频谱匹配进度 |
 | `src/player/worker.py` | 独立采集进程、命令处理、状态写盘、父进程守卫 |
 | `src/lyrics/` | 歌词线路编排（自定义目录 → 本播放器本地缓存 → 本播放器在线 → lrclib）与 KRC/QRC/LRC 解析 |
 | `src/lyrics/custom_dir.py` | 自定义歌词目录：读取、匹配「歌手 - 歌名」/「歌名」、拖入导入 |

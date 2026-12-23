@@ -101,6 +101,9 @@ def _parse_window_track(window_text, player):
     brand = player["brand"]
     if brand and brand in text:
         text = text.replace(brand, "").strip(" -–—")
+    # 全民K歌标题形如「全民K歌 - 歌名」，去掉品牌后整段即歌名、没有歌手
+    if player.get("title_only"):
+        return (text, "") if text else ("", "")
     sep = player.get("title_sep", " - ")
     if sep not in text:
         return "", ""
@@ -153,6 +156,11 @@ class PlayerState:
     GSMTC_TIMEOUT = 1.5  # GSMTC 兜底读取最长等待，避免拖住切歌更新
     EXTRAPOLATE_MAX = 2.0  # 采样中断时最多外推的秒数
     BACKSTEP_MAX = 0.6  # 播放中允许吞掉的位置回退上限（超过视为拖动 / 切歌）
+    # 顶层窗口打分档位：进程名命中的窗口为 PROC_HIT_SCORE 分，
+    # title_source=window 的播放器若还能从标题解析出歌名则再加 MAIN_WINDOW_BONUS 分。
+    # _find_window 的缓存校验用同一档位，避免辅助窗口被缓存后永久锁死。
+    PROC_HIT_SCORE = 3
+    MAIN_WINDOW_BONUS = 1
 
     def __init__(self, player_id="kugou"):
         self.player_id = player_id
@@ -164,6 +172,16 @@ class PlayerState:
         if self.player.get("progress") == "audio":
             from player.audio_progress import AudioProgress
             self._audio = AudioProgress(self.player, lambda: (self.title, self.artist))
+        # 全民K歌：UIA ValuePattern 千分数 + 时间文本 + 停滞判暂停
+        self._uia_value = None
+        if self.player.get("progress") == "uia_value":
+            from player.uia_value_progress import UiaValueProgress
+            self._uia_value = UiaValueProgress()
+        # 全民K歌：窗口标题只有歌名，歌手从客户端自己的诊断日志只读补全
+        self._log_meta = None
+        if self.player.get("meta_source") == "wesing_log":
+            from player.wesing_log_meta import WeSingLogMeta
+            self._log_meta = WeSingLogMeta()
         self.title = ""
         self.artist = ""
         self.playing = False
@@ -311,15 +329,24 @@ class PlayerState:
         win = self._win
         if win is not None:
             try:
+                # 只接受主窗口档位的缓存：启动时主窗口标题可能还没带上歌名，
+                # 此时辅助窗口与主窗口同分，先被枚举到的辅助窗口会被缓存；
+                # 若只要求「>= 0」，之后主窗口标题就绪也不会重新选择，
+                # 进度控件就一直读不到，必须重启 worker 才恢复。
+                main_score = (self.PROC_HIT_SCORE + self.MAIN_WINDOW_BONUS
+                              if self.player["title_source"] == "window"
+                              else self.PROC_HIT_SCORE)
                 if win.Exists(0, 0):
                     if self._window_score(_get_proc_name(win.ProcessId),
                                           _get_window_text(win),
-                                          win.Name) >= 0:
+                                          win.Name) >= main_score:
                         return win
             except Exception:
                 pass
             self._win = None
-        # 同进程可能有多个顶层窗口，优先选带当前歌曲标题的那个
+        # 同进程可能有多个顶层窗口（主窗口、桌面歌词、输入法状态窗等），
+        # 必须完整枚举后取最高分：置顶的辅助窗口往往排在主窗口前面，
+        # 命中就提前 break 会把辅助窗口当成主窗口缓存下来，进度控件就永远读不到。
         best = None
         best_score = -1
         try:
@@ -329,8 +356,6 @@ class PlayerState:
                                                _get_window_text(w), w.Name)
                     if score > best_score:
                         best, best_score = w, score
-                        if score >= 3:
-                            break
                 except Exception:
                     continue
         except Exception:
@@ -352,16 +377,30 @@ class PlayerState:
         text_hit = brand in text or uia_name.startswith(brand)
         if not proc_hit and not text_hit:
             return -1
+        # 标题只给歌名时（全民K歌），品牌字样太容易出现在别的窗口标题里
+        # （如浏览器标签「全民K歌支持评估 - Google Chrome」），必须按进程名确认。
+        if self.player.get("title_only") and not proc_hit:
+            return -1
+        # 进程命中优先于仅靠标题命中，避免其他应用的窗口抢过播放器主窗口
+        base = self.PROC_HIT_SCORE if proc_hit else 1
         if self.player["title_source"] == "window":
-            # 酷狗「歌手 - 歌名 - 酷狗音乐」、网易云「歌名 - 歌手」都带主窗口歌曲标题；
-            # 酷我是「歌名-歌手-酷我音乐」（分隔符无空格），另有品牌兜底。
-            if " - " in text:
-                return 3
-            if brand in text or uia_name.startswith(brand):
-                return 2
-            return 1
-        # QQ：GSMTC 为主，窗口只要属于该进程即可
-        return 2 if " - " in text else 1
+            # 主窗口的判据是「能按本播放器的规则解析出歌名」，而不是标题里有没有「 - 」：
+            # 酷狗桌面歌词窗口叫「桌面歌词 - 酷狗音乐」，同样含「 - 」，用旧判据会拿到
+            # 和主窗口一样的最高分并抢先被选中，随后 UIA 进度滑块就永远读不到。
+            # 用注册表里的 title_sep / title_only 解析，也顺带让酷我（分隔符无空格）
+            # 的主窗口不再被低估。
+            title, _ = _parse_window_track(text, self.player)
+            title_hit = bool(title) and (
+                not self.player.get("title_only")
+                or text.startswith(brand) or uia_name.startswith(brand)
+            )
+            if title_hit:
+                return base + self.MAIN_WINDOW_BONUS
+            if text_hit:
+                return base
+            return max(0, base - 1)
+        # QQ / 汽水：GSMTC 为主，窗口只要属于该进程即可
+        return base
 
     def _read_gsmtc(self):
         """读取当前播放器的 GSMTC 会话。
@@ -381,6 +420,9 @@ class PlayerState:
         g_playing = None
         g_session = False
         g_pos_ms = g_dur_ms = None
+        if not self.player["aumid"]:
+            return (g_title, g_artist, g_playing, g_session,
+                    g_pos_ms, g_dur_ms, g_album, g_track_no)
         try:
             mgr = None
             for _ in range(2):
@@ -508,6 +550,18 @@ class PlayerState:
             except Exception:
                 pass
 
+        # 1a) 全民K歌：滑块 ValuePattern 千分数 + 时间文本总时长，停滞判暂停
+        if self._uia_value is not None and win:
+            try:
+                v = self._uia_value.read(win)
+                if v is not None:
+                    u_pos_ms = v["pos_ms"]
+                    u_dur_ms = v["dur_ms"]
+                    if v["playing"] is not None:
+                        u_playing = v["playing"]
+            except Exception:
+                self._uia_value.reset()
+
         # 1b) 酷我：进度/时长/播放状态都来自回环音频匹配（独立线程，此处只取最新值）
         if self._audio is not None:
             a = self._audio.read()
@@ -532,6 +586,15 @@ class PlayerState:
              g_pos_ms, g_dur_ms, g_album, g_track_no) = self._read_gsmtc()
         if w_title and not g_title:
             g_title, g_artist = w_title, w_artist
+        # 无歌手的播放器（全民K歌）用客户端日志补全真实歌手，再交给精确搜词；
+        # 日志里歌名与当前标题不一致时不采纳，避免切歌瞬间串到上一首。
+        if self._log_meta is not None and g_title and not g_artist:
+            try:
+                meta = self._log_meta.read(g_title)
+                if meta:
+                    g_artist = meta[1]
+            except Exception:
+                self._log_meta.reset()
 
         connected = win is not None or g_session
         playing = g_playing if g_playing is not None else (

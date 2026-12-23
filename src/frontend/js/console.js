@@ -23,12 +23,12 @@ const MOCK_STATE = {
   layout_zone: 'basic', motion_effect: 'star-strings',
   // 仅浏览器预览（无 pywebview）时使用的清单；真实环境以 get_state().motion_effects 为准
   motion_effects: [
-    { id: 'falling-rain', name: '落雨' },
-    { id: 'star-strings', name: '星弦' },
-    { id: 'cloud-song', name: '云歌' },
-    { id: 'splendid-chapter', name: '华章' },
-    { id: 'black-gold-dj', name: '黑金' },
-    { id: 'shiguang', name: '拾光' },
+    { id: 'black-gold-dj', name: '黑金', author: '官方制作', price: 0.00, style: '复古', tags: ['复古', '金色'], uploaded_at: '2026.12.22 09:10', recommended: false },
+    { id: 'cloud-song', name: '云歌', author: '官方制作', price: 0.00, style: '朴素', tags: ['民族风', '蓝色'], uploaded_at: '2026.12.21 10:20', recommended: false },
+    { id: 'falling-rain', name: '落雨', author: '官方制作', price: 0.00, style: '简约', tags: ['简约', '白色'], uploaded_at: '2026.12.22 11:30', recommended: false },
+    { id: 'shiguang', name: '拾光', author: '官方制作', price: 0.00, style: '简约', tags: ['简约', '蓝色'], uploaded_at: '2026.12.22 12:40', recommended: false },
+    { id: 'splendid-chapter', name: '华章', author: '官方制作', price: 3.50, style: '红歌', tags: ['红歌', '红色'], uploaded_at: '2026.12.22 13:50', recommended: true },
+    { id: 'star-strings', name: '星弦', author: '官方制作', price: 0.00, style: '简约', tags: ['简约', '蓝色'], uploaded_at: '2026.12.22 14:00', recommended: false },
   ],
   prev_rows: 1, next_rows: 2, scroll_speed: 0.45, offset_ms: 0,
   bg_color: '#00ff00', bg_mode: 'green', max_chars: 22,
@@ -252,9 +252,10 @@ function applyLayoutFreeze(key) {
 }
 
 /* ---------- 布局模式：基础 / 动效 ---------- */
-// 皮肤清单来自 get_state().motion_effects（由 effect.json 扫描生成），此处不维护第二份。
+// 皮肤清单来自 get_state().motion_effects（由 effect.json 扫描生成，展示元数据以 motion/catalog.json 为准），此处不维护第二份。
 // 卡片截图属于 UI 资源，仍按 img/effects/<id>.png 对应。
 let motionCardsKey = null;
+const fxFilter = { pay: 'all', sort: 'hot-desc', style: 'all' };
 
 function motionEffects(state) {
   const s = state || S;
@@ -269,9 +270,75 @@ function motionChoice(state) {
     : (list.length && list[0].id ? list[0].id : '');
 }
 
+// 价格只存数字（0.00 即免费），「免费 / 收费」一律由价格派生。
+// 兼容数字、数字字符串（可带 ￥/¥ 与千分位逗号）；只有个位 + 两位小数（0.00–9.99），
+// 写 "220.00" 或 220 等超上限值会钳到 9.99，不会被误判成免费的 0.00。
+const EFFECT_PRICE_MAX = 9.99;
+function effectPrice(e) {
+  const raw = e && e.price;
+  if (raw === null || raw === undefined || raw === '') return 0;
+  const n = Number(String(raw).replace(/[￥¥,\s]/g, ''));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(Math.round(n * 100) / 100, EFFECT_PRICE_MAX);
+}
+function effectFree(e) { return effectPrice(e) <= 0.00001; }
+function effectPriceText(e) {
+  return effectFree(e) ? '免费' : '￥' + effectPrice(e).toFixed(2);
+}
+function effectUploadTs(e) {
+  const n = Number(e && e.upload_ts);
+  if (Number.isFinite(n) && n > 0) return n;
+  const m = /^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})[ T](\d{1,2}):(\d{2})/.exec(String((e && e.uploaded_at) || '').trim());
+  if (!m) return 0;
+  const pad = v => String(v).padStart(2, '0');
+  const t = Date.parse(m[1] + '-' + pad(m[2]) + '-' + pad(m[3]) + 'T' + pad(m[4]) + ':' + m[5]);
+  return Number.isFinite(t) ? t : 0;
+}
+// 悬浮详情里的发布时间：统一显示成「2026.12.21 09:51」；解析不了显示「—」
+function effectDateText(e) {
+  const m = /^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})[ T](\d{1,2}):(\d{2})/.exec(String((e && e.uploaded_at) || '').trim());
+  if (!m) return '—';
+  const pad = v => String(v).padStart(2, '0');
+  return m[1] + '.' + pad(m[2]) + '.' + pad(m[3]) + ' ' + pad(m[4]) + ':' + m[5];
+}
+// 悬浮详情里的作者：最多显示前 8 个字，超出用「…」截断；缺省/空显示「匿名」
+const EFFECT_AUTHOR_SHOWN = 8;
+function effectAuthor(e) {
+  const raw = e && typeof e.author === 'string' ? e.author.trim() : '';
+  const name = raw || '匿名';
+  return name.length > EFFECT_AUTHOR_SHOWN ? name.slice(0, EFFECT_AUTHOR_SHOWN) + '…' : name;
+}
+// 悬浮详情里的自由标签（如「民族风」「蓝色」）：最多显示前 3 个，每个只认 1–4 字，超字的不显示
+const EFFECT_TAGS_SHOWN = 3;
+const EFFECT_TAG_LEN_MAX = 4;
+function effectTags(e) {
+  const raw = e && e.tags;
+  const tags = Array.isArray(raw) ? raw.filter(t => typeof t === 'string' && t.trim()).map(t => t.trim()) : [];
+  return tags.filter(t => t.length <= EFFECT_TAG_LEN_MAX).slice(0, EFFECT_TAGS_SHOWN);
+}
+
+function filteredMotionEffects(list) {
+  const out = list.filter(e => e && e.id)
+    .filter(e => fxFilter.pay === 'all'
+      || (fxFilter.pay === 'free' ? effectFree(e) : !effectFree(e)))
+    .filter(e => fxFilter.style === 'all' || (e.style || '') === fxFilter.style);
+  const byUpload = (a, b) => effectUploadTs(b) - effectUploadTs(a);
+  // 热门推荐：按是否热门分档，热门档在前；同一档位内（都是热门，或都不是）一律按发布时间最新排序
+  const fxHotCompare = (a, b) => (Number(!!b.recommended) - Number(!!a.recommended)) || byUpload(a, b);
+  const cmp = {
+    'price-desc': (a, b) => effectPrice(b) - effectPrice(a) || byUpload(a, b),
+    'price-asc': (a, b) => effectPrice(a) - effectPrice(b) || byUpload(a, b),
+    'upload-desc': (a, b) => byUpload(a, b),
+    'hot-desc': fxHotCompare,
+  }[fxFilter.sort] || byUpload;
+  // Array.prototype.sort 稳定，同分时保持 effect.json 扫描顺序
+  return out.sort(cmp);
+}
+
 function renderMotionCards(state) {
-  const list = motionEffects(state);
-  const key = JSON.stringify(list);
+  const all = motionEffects(state);
+  const list = filteredMotionEffects(all);
+  const key = JSON.stringify([all, fxFilter]);
   if (key === motionCardsKey) return;  // 300ms 轮询不重建 DOM
   motionCardsKey = key;
   const box = $('fxList');
@@ -279,25 +346,115 @@ function renderMotionCards(state) {
   box.querySelectorAll('button.fx-card').forEach(el => el.remove());
   const soon = box.querySelector('.fx-soon');
   list.forEach(e => {
-    if (!e || !e.id) return;
     const btn = document.createElement('button');
     btn.className = 'fx-card';
     btn.type = 'button';
     btn.dataset.fx = e.id;
     btn.setAttribute('aria-pressed', 'false');
+    const wrap = document.createElement('span');
+    wrap.className = 'fx-shot-wrap';
     const img = document.createElement('img');
     img.className = 'fx-shot';
     img.src = 'img/effects/' + e.id + '.png';
     img.alt = '';
     img.width = 176;
     img.height = 88;
+    wrap.appendChild(img);
+    // 左上角：仅推荐皮肤挂「Hot」红底三角角标（官方角标已取消）
+    if (e.recommended) {
+      const hot = document.createElement('span');
+      hot.className = 'fx-sticker fx-sticker--hot';
+      hot.setAttribute('aria-label', '热门');
+      const hotText = document.createElement('span');
+      hotText.className = 'fx-sticker-hot-text';
+      hotText.textContent = 'Hot';
+      hot.appendChild(hotText);
+      btn.appendChild(hot);
+    }
+    // 右上角：白线「i」详情标识（无底色）；仅悬浮在该按钮上时下方出现模糊详情蒙版
+    const info = document.createElement('span');
+    info.className = 'fx-sticker fx-sticker--info';
+    info.title = '查看详情';
+    info.setAttribute('aria-hidden', 'true');
+    info.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
+      + '<circle cx="12" cy="12" r="9.4" stroke="currentColor" stroke-width="1.9"/>'
+      + '<circle cx="12" cy="7.5" r="1.5" fill="currentColor"/>'
+      + '<rect x="10.85" y="10.4" width="2.3" height="7.2" rx="1.15" fill="currentColor"/>'
+      + '</svg>';
+    btn.appendChild(info);
+    // 右下角价签贴纸：免费由价格派生，免费只写「免费」、收费只写价格，二者不同时出现
+    const price = document.createElement('span');
+    const free = effectFree(e);
+    price.className = 'fx-sticker fx-sticker--price' + (free ? ' is-free' : ' is-paid');
+    const priceText = document.createElement('span');
+    priceText.className = 'fx-sticker-text' + (free ? '' : ' fx-price');
+    if (free) {
+      priceText.textContent = '免费';
+    } else {
+      // 收费：￥ 在前且字号为数字的一半
+      const sym = document.createElement('span');
+      sym.className = 'fx-price-sym';
+      sym.textContent = '￥';
+      const num = document.createElement('span');
+      num.className = 'fx-price-num';
+      num.textContent = effectPrice(e).toFixed(2);
+      priceText.appendChild(sym);
+      priceText.appendChild(num);
+    }
+    price.appendChild(priceText);
+    btn.appendChild(price);
     const name = document.createElement('span');
     name.className = 'fx-name';
     name.textContent = e.name || e.id;
-    btn.appendChild(img);
+    btn.appendChild(wrap);
     btn.appendChild(name);
+    // 悬浮详情蒙版：磨砂玻璃上显示名称 / 作者 / 发布时间 / 售价 / 标签
+    const detail = document.createElement('span');
+    detail.className = 'fx-detail';
+    detail.setAttribute('aria-hidden', 'true');
+    const addDetailRow = (key, value) => {
+      const row = document.createElement('span');
+      row.className = 'fx-detail-row';
+      const k = document.createElement('span');
+      k.className = 'fx-detail-k';
+      k.textContent = key + '：';
+      const v = document.createElement('span');
+      v.className = 'fx-detail-v';
+      v.textContent = value;
+      row.appendChild(k);
+      row.appendChild(v);
+      detail.appendChild(row);
+    };
+    addDetailRow('动效名称', e.name || e.id);
+    addDetailRow('作者', effectAuthor(e));
+    addDetailRow('发布时间', effectDateText(e));
+    addDetailRow('售价', effectPrice(e).toFixed(2) + '元');
+    const tags = effectTags(e);
+    const tagRow = document.createElement('span');
+    tagRow.className = 'fx-detail-row';
+    const tagKey = document.createElement('span');
+    tagKey.className = 'fx-detail-k';
+    tagKey.textContent = '标签：';
+    const tagVal = document.createElement('span');
+    tagVal.className = 'fx-detail-v fx-detail-tags';
+    if (tags.length) {
+      tags.forEach(t => {
+        const chip = document.createElement('span');
+        chip.className = 'fx-detail-tag';
+        chip.textContent = t;
+        tagVal.appendChild(chip);
+      });
+    } else {
+      tagVal.textContent = '—';
+    }
+    tagRow.appendChild(tagKey);
+    tagRow.appendChild(tagVal);
+    detail.appendChild(tagRow);
+    btn.appendChild(detail);
     box.insertBefore(btn, soon);
   });
+  // 占位卡片始终是筛选结果的最后一张
+  if (soon) box.appendChild(soon);
 }
 
 // 动效模式下除字体外全部参数由特效自身固定、不可自定义（冻结行的角标文案）。
@@ -905,6 +1062,14 @@ bindSeg('zoneSeg', 'zone', v => {
     }
   }
 });
+
+function onFxFilterChange() {
+  renderMotionCards();
+  setPressed('fxList', 'fx', motionChoice());
+}
+initPicker('fxPayPicker', v => { fxFilter.pay = v; onFxFilterChange(); });
+initPicker('fxSortPicker', v => { fxFilter.sort = v; onFxFilterChange(); });
+initPicker('fxStylePicker', v => { fxFilter.style = v; onFxFilterChange(); });
 
 $('fxList').addEventListener('click', (e) => {
   const card = e.target.closest('.fx-card');

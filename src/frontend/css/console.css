@@ -505,10 +505,28 @@
   .seg button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 
   /* ── 动效卡片（黑底效果截图 + 底部名称，点选即应用） ── */
-  .fx-group { padding: 16px 0 20px; }
-  .fx-list { display: flex; flex-wrap: wrap; gap: 12px; }
+  .fx-group { padding: 4px 0 20px; }
+  /* 筛选项可换行、滚动时吸顶冻结；无底版、无黑色遮罩 */
+  .fx-filters {
+    position: sticky;
+    top: -14px;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 6px 0 8px;
+    margin-bottom: 2px;
+    background: transparent;
+  }
+  .fx-filter { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .fx-filter-label { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+  .fx-filters .picker { width: auto; min-width: 120px; max-width: 168px; }
+  .fx-filters .picker-btn { height: 30px; padding: 0 10px; font-size: 12px; }
+  .fx-filters .picker-opt { height: 38px; font-size: 12.5px; }
+  .fx-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 18px; }
   .fx-card {
-    width: 176px;
+    position: relative;
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -516,21 +534,180 @@
     border-radius: 10px;
     /* 截图是透明底的发光效果，卡片给黑底才有对比 */
     background: #000;
-    overflow: hidden;
+    /* 贴纸要能探出卡片边角，不裁切 */
+    overflow: visible;
     cursor: pointer;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
     transition: border-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
   }
   /* 各特效的窗口比例不同（如 16:9、8:3），统一用 contain 完整显示，不裁切；
      2:1 的取景框在两者之间，最宽的 8:3 截图上下各留约 11px 黑边 */
-  .fx-shot { width: 100%; aspect-ratio: 2 / 1; object-fit: contain; background: #000; }
+  .fx-shot-wrap { position: relative; display: block; background: #000; border-radius: 9px 9px 0 0; }
+  .fx-shot {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 1;
+    object-fit: contain;
+    background: #000;
+    border-radius: 9px 9px 0 0;
+  }
   .fx-name {
     padding: 8px 10px;
     border-top: 1px solid rgba(255, 255, 255, .08);
+    border-radius: 0 0 9px 9px;
     color: var(--text-2);
     font-size: 12px;
     text-align: center;
     transition: background-color 160ms ease, color 160ms ease;
+  }
+  /* 贴纸叠在卡片上方，不占布局、不挤名称；探出卡片边角、不受圆角裁切 */
+  .fx-sticker {
+    position: absolute;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  /* 左上角：Hot 三角角标（红底白字，直角贴住卡片左上圆角，文字沿对角线斜排） */
+  .fx-sticker--hot {
+    top: 0;
+    left: 0;
+    width: 38px;
+    height: 38px;
+    align-items: flex-start;
+    justify-content: flex-start;
+    border-top-left-radius: 9px;
+    background: linear-gradient(135deg, #ff3b30 0%, #e01822 50%, transparent 50%);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .2px;
+    line-height: 1;
+    -webkit-text-stroke: .4px #fff;
+    paint-order: stroke fill;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+    transition: opacity 140ms ease;
+  }
+  /* 三角重心 (38/3, 38/3)，文字中心落在重心上才不压直角边与斜边 */
+  .fx-sticker-hot-text {
+    position: absolute;
+    left: 12.67px;
+    top: 12.67px;
+    transform: translate(-50%, -50%) rotate(-45deg);
+  }
+  /* 右上角：白线「i」详情标识（无底色，可悬浮）；完整落在卡片内，只有悬浮在它上面才展开详情蒙版 */
+  .fx-sticker--info {
+    top: 5px;
+    right: 5px;
+    z-index: 4;
+    width: 20px;
+    height: 20px;
+    color: #fff;
+    pointer-events: auto;
+    cursor: pointer;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .9));
+    transition: filter 140ms ease, transform 140ms ease;
+  }
+  .fx-card .fx-sticker--info:hover {
+    transform: scale(1.12);
+    filter: drop-shadow(0 0 5px rgba(255, 255, 255, .75)) drop-shadow(0 1px 3px rgba(0, 0, 0, .9));
+  }
+  /* 右下角：斜贴的价签贴纸，探出卡片右下角；免费只显示「免费」，收费只显示价格 */
+  .fx-sticker--price {
+    right: -2px;
+    bottom: -2px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 3px 9px 3px 9px;
+    transform: rotate(-6deg);
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: .6px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    -webkit-text-stroke: .7px #fff;
+    paint-order: stroke fill;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+    box-shadow: 0 2px 7px rgba(0, 0, 0, .55);
+    transition: opacity 140ms ease;
+  }
+  /* 收费：绿底白字黄描边 */
+  .fx-sticker--price.is-paid {
+    background: linear-gradient(135deg, #2fd06a, #12923f);
+    color: #fff;
+    -webkit-text-stroke-color: #ffd83d;
+  }
+  /* 免费：黄底红字白描边；两个汉字字距再松一点 */
+  .fx-sticker--price.is-free {
+    background: linear-gradient(135deg, #ffd23f, #f5a300);
+    color: #c81e1e;
+    letter-spacing: 1.5px;
+    padding: 0 8px 0 9px;
+  }
+  /* 中文字形在 line-height:1 下视觉偏下，内层向上提 1px 使文字居中 */
+  .fx-sticker-text { display: inline-block; transform: translateY(-1px); }
+  /* 收费价签：￥ 在前、字号为数字的一半，与数字底部对齐；描边同步减细避免糊字 */
+  .fx-sticker-text.fx-price { display: inline-flex; align-items: baseline; }
+  .fx-price-sym {
+    font-size: .5em;
+    line-height: 1;
+    margin-right: 1px;
+    -webkit-text-stroke-width: .35px;
+  }
+  /* 悬浮详情蒙版：磨砂玻璃盖住截图，角标/价签同时淡出，详情图标保持清晰，
+     按行显示 名称 / 作者 / 发布时间 / 售价 / 标签 */
+  .fx-detail {
+    position: absolute;
+    inset: 1px;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 9px 7px;
+    border-radius: 9px;
+    background: linear-gradient(160deg, rgba(16, 20, 31, .74), rgba(8, 10, 18, .66));
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+  .fx-card:has(.fx-sticker--info:hover) .fx-detail { opacity: 1; }
+  .fx-card:has(.fx-sticker--info:hover) .fx-sticker--hot,
+  .fx-card:has(.fx-sticker--info:hover) .fx-sticker--price { opacity: 0; }
+  .fx-detail-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 0;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.32;
+  }
+  .fx-detail-k { flex: none; color: rgba(206, 216, 236, .62); letter-spacing: .2px; }
+  .fx-detail-v {
+    min-width: 0;
+    color: #f5f8ff;
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .fx-detail-tags { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 3px; }
+  .fx-detail-tag {
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(10, 132, 255, .24);
+    box-shadow: inset 0 0 0 1px rgba(120, 180, 255, .4);
+    color: #d6e8ff;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
   }
   .fx-card:hover { border-color: rgba(255, 255, 255, .24); }
   .fx-card:hover .fx-name { color: var(--text); }

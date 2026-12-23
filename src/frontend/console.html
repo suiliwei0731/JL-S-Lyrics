@@ -90,6 +90,7 @@
                   <button class="picker-opt" type="button" role="option" data-value="qq" data-ver="22.82.3837.1113 及以上" aria-selected="false">QQ 音乐</button>
                   <button class="picker-opt" type="button" role="option" data-value="soda" data-ver="3.9.0 及以上" aria-selected="false">汽水音乐</button>
                   <button class="picker-opt" type="button" role="option" data-value="kuwo" data-ver="9.6.0 及以上" aria-selected="false">酷我音乐</button>
+                  <button class="picker-opt" type="button" role="option" data-value="wesing" data-ver="PC 2.2 及以上" aria-selected="false">全民K歌</button>
                   <button class="picker-opt" type="button" role="option" disabled>更多平台陆续接入</button>
                 </div>
               </div>
@@ -304,6 +305,53 @@
 
         <!-- 动效模式：点选卡片即应用，每张卡片一个独立动效 -->
         <div class="group fx-group" id="motionGroup" hidden>
+          <div class="fx-filters" role="group" aria-label="动效筛选">
+            <div class="fx-filter">
+              <span class="fx-filter-label">付费</span>
+              <div class="picker" id="fxPayPicker">
+                <button class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="按付费方式筛选">
+                  <span class="picker-label">全部</span>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="picker-menu" role="listbox" aria-label="付费方式">
+                  <button class="picker-opt" type="button" role="option" data-value="all" aria-selected="true">全部</button>
+                  <button class="picker-opt" type="button" role="option" data-value="free" aria-selected="false">免费</button>
+                  <button class="picker-opt" type="button" role="option" data-value="paid" aria-selected="false">收费</button>
+                </div>
+              </div>
+            </div>
+            <div class="fx-filter">
+              <span class="fx-filter-label">顺序</span>
+              <div class="picker" id="fxSortPicker">
+                <button class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="按排序方式排列">
+                  <span class="picker-label">热门推荐</span>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="picker-menu" role="listbox" aria-label="排序方式">
+                  <button class="picker-opt" type="button" role="option" data-value="hot-desc" aria-selected="true">热门推荐</button>
+                  <button class="picker-opt" type="button" role="option" data-value="price-desc" aria-selected="false">价格从高到低</button>
+                  <button class="picker-opt" type="button" role="option" data-value="price-asc" aria-selected="false">价格从低到高</button>
+                  <button class="picker-opt" type="button" role="option" data-value="upload-desc" aria-selected="false">上传时间最新</button>
+                </div>
+              </div>
+            </div>
+            <div class="fx-filter">
+              <span class="fx-filter-label">风格</span>
+              <div class="picker" id="fxStylePicker">
+                <button class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="按风格筛选">
+                  <span class="picker-label">全部</span>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="picker-menu" role="listbox" aria-label="风格">
+                  <button class="picker-opt" type="button" role="option" data-value="all" aria-selected="true">全部</button>
+                  <button class="picker-opt" type="button" role="option" data-value="红歌" aria-selected="false">红歌</button>
+                  <button class="picker-opt" type="button" role="option" data-value="简约" aria-selected="false">简约</button>
+                  <button class="picker-opt" type="button" role="option" data-value="朴素" aria-selected="false">朴素</button>
+                  <button class="picker-opt" type="button" role="option" data-value="复古" aria-selected="false">复古</button>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="fx-list" id="fxList" role="group" aria-label="动效选择">
             <!-- 皮肤卡片由 console.js 依据 get_state().motion_effects 生成；
                  名称取接口 name，截图沿用 img/effects/<id>.png -->
@@ -378,7 +426,7 @@
           <div class="row">
             <label>支持平台</label>
             <div class="ctl">
-              <span class="about-platform">酷狗音乐、网易云音乐、QQ 音乐、汽水音乐、酷我音乐</span>
+              <span class="about-platform">酷狗音乐、网易云音乐、QQ 音乐、汽水音乐、酷我音乐、全民K歌</span>
             </div>
           </div>
 

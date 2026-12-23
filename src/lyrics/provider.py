@@ -7,7 +7,7 @@ import re
 import time
 
 from app_paths import CACHE_DIR
-from lyrics import custom_dir, soda_cache
+from lyrics import custom_dir, soda_cache, wesing_cache
 from lyrics.local_sources import (
     _kugou_lyric_dirs, _kuwo_available, _local_krc_lines, _local_kuwo_lines,
     _local_qrc_lines, _qq_lyric_dirs,
@@ -27,6 +27,8 @@ _LOCAL_SOURCES = {
     "kugou": (lambda title, artist, dur: _local_krc_lines(title, artist), "kugou-local", _kugou_lyric_dirs),
     "qq": (lambda title, artist, dur: _local_qrc_lines(title, artist, dur), "qq-local", _qq_lyric_dirs),
     "soda": (lambda title, artist, dur: soda_cache.lines_for(title, artist, dur), "soda-local", soda_cache.available),
+    "wesing": (lambda title, artist, dur: wesing_cache.lines_for(title, artist, dur),
+               "wesing-local", wesing_cache.available),
 }
 # 在线歌词接口：id -> (取词函数, source 标签)
 _ONLINE_SOURCES = {
@@ -96,6 +98,7 @@ class LyricProvider:
         wait_s = 0.0 if key in self._waited else plan["lyric_local_wait_s"]
         self._waited.add(key)
 
+        had_artist = bool(artist)
         if cached is not None:
             # 缓存来自在线（整行 LRC）：播放器可能刚把本地歌词下载完，先给本地一次机会
             lines, source = self._local_chain(plan, title, artist, duration_s, wait_s)
@@ -106,14 +109,13 @@ class LyricProvider:
             # 1) 先用媒体信息里的歌手查：按注册表线路走本地 / 在线 → lrclib
             lines, source = self._attempt(title, artist, duration_s, prefer, wait_s)
 
-        # 2) 歌手为空/查不到时，按歌名+时长反查歌手后重试一次
-        if not lines:
+        # 2) 歌手存在但查不到时，再按歌名+时长反查歌手兜底一次
+        if not lines and had_artist:
             resolved = self._artist_by_title.get(title) or _resolve_artist(title, duration_s)
-            if resolved:
+            if resolved and resolved != artist:
                 self._artist_by_title[title] = resolved
-                if resolved != (artist or ""):
-                    logger.info("歌手缺失，按歌名反查到 %r，重试 %s", resolved, title)
-                    lines, source = self._attempt(title, resolved, duration_s, prefer, 0.0)
+                logger.info("按歌名反查到 %r，重试 %s", resolved, title)
+                lines, source = self._attempt(title, resolved, duration_s, prefer, 0.0)
 
         if lines:
             try:
@@ -167,6 +169,16 @@ class LyricProvider:
             got, source = self._local_chain(plan, title, artist, duration_s, local_wait)
             if got:
                 return got, source
+
+        # 搜在线前，歌手为空则先按「歌名+时长」反查：空歌手直接搜 QQ 在线会命中
+        # 同名不同歌手的第一条（如《祝福祖国》搜成黑鸭子组合而非汤灿），且命中后
+        # 就不会再走到反查兜底。本地歌词优先的播放器不会为本地命中付这次网络开销。
+        if not artist:
+            resolved = self._artist_by_title.get(title) or _resolve_artist(title, duration_s)
+            if resolved:
+                self._artist_by_title[title] = resolved
+                logger.info("歌手缺失，按歌名反查到 %r：%s", resolved, title)
+                artist = resolved
 
         for oid in plan["lyric_online"]:
             fetch, source = _ONLINE_SOURCES[oid]

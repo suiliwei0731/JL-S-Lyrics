@@ -8,7 +8,10 @@
 - title_source=window：优先读客户端窗口标题里的「歌手 - 歌名」（酷狗）
 - title_source=gsmtc ：优先读 GSMTC 元数据（QQ 音乐 / 汽水音乐）
 - title_sep          ：窗口标题里分隔歌名与歌手的字符串，默认「 - 」（酷我无空格）
+- title_only         ：标题去掉品牌后整段就是歌名、无歌手（全民K歌）
 - progress=uia        ：用 UIA 进度条，精度最高（酷狗）
+- progress=uia_value  ：用 UIA ValuePattern 千分数 + 时间文本，停滞判暂停（全民K歌，
+  见 player/uia_value_progress.py）
 - progress=gsmtc      ：用 GSMTC timeline，QQ 音乐 / 汽水音乐通用
 - progress=audio      ：回环音频与本地缓存频谱匹配（酷我 / 网易云，
   见 player/audio_progress.py）。audio_source 指定参考音频来源：
@@ -116,6 +119,25 @@ PLAYERS = [
         "lyric_online": (),
         "lyric_local_first": True,
         "lyric_local_wait_s": 0.0,
+    },
+    {
+        # 全民K歌 PC 2.2 不注册 GSMTC 会话，主窗口标题形如「全民K歌 - 歌名」（无歌手）；
+        # UIA 滑块只有 ValuePattern（0-1000 千分数），总时长在时间文本右侧，
+        # 播放/暂停由 value 停滞判断，见 player/uia_value_progress.py。
+        # 没有可配对的本地歌词缓存，歌手由 provider 按歌名+时长反查后走在线歌词。
+        "id": "wesing",
+        "name": "全民K歌",
+        "brand": "全民K歌",
+        "proc": ("wesing",),
+        "aumid": (),
+        "title_source": "window",
+        "title_only": True,
+        "meta_source": "wesing_log",
+        "progress": "uia_value",
+        "lyric_local": ("wesing",),
+        "lyric_online": ("kugou", "qq", "netease"),
+        "lyric_local_first": True,
+        "lyric_local_wait_s": 1.5,
     },
 ]
 

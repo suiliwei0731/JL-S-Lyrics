@@ -1,0 +1,59 @@
+{
+  "_说明": "工具收集表：控制台卡片展示用的元数据集中在这里（每套皮肤的 effect.json 也写除 recommended 外的同名字段，作为作者的设置，方便后续数据同步；当前阶段卡片显示以本表为准，本表没有该皮肤条目时才回退 effect.json）。本文件随安装包打包，改完重新封装发版后所有用户同步。name：动效名称，控制台卡片与悬浮详情显示的名字，不写则沿用该皮肤 effect.json 里的 name；author：作者，不写默认「匿名」，详情里最多显示前 8 个字，超出用「…」截断；price：只写数字（0 或 3.5 或 \"3.50\"），只有个位加两位小数（0.00–9.99，最多 9.99），0 即免费，超 9.99 按 9.99 处理、不会变成免费；style：只能填 红歌 / 简约 / 朴素 / 复古 之一，留空或写错都不参与风格筛选；tags：字符串数组，最多 6 个、每个 1–4 字，超字的不显示，卡片详情只显示前 3 个；uploaded_at：格式 2026.12.21 09:51（日期用点分隔）；recommended：工具侧「热门」推荐位，只在汇总表维护，true 时卡片左上角显示 Hot 角标，「热门推荐」排序：热门在前，同一档位（同为热门或同为非热门）按发布时间最新排序。",
+  "effects": {
+    "cloud-song": {
+      "name": "云歌",
+      "author": "SLW_0731",
+      "price": 0.0,
+      "style": "朴素",
+      "tags": ["民族风", "蓝色"],
+      "uploaded_at": "2026.12.21 10:20",
+      "recommended": false
+    },
+    "shiguang": {
+      "name": "拾光",
+      "author": "SLW_0731",
+      "price": 0.0,
+      "style": "简约",
+      "tags": ["简约", "蓝色"],
+      "uploaded_at": "2026.12.22 12:40",
+      "recommended": false
+    },
+    "star-strings": {
+      "name": "星弦",
+      "author": "SLW_0731",
+      "price": 0.0,
+      "style": "简约",
+      "tags": ["简约", "蓝色"],
+      "uploaded_at": "2026.12.22 14:00",
+      "recommended": false
+    },
+    "falling-rain": {
+      "name": "落雨",
+      "author": "SLW_0731",
+      "price": 0.0,
+      "style": "简约",
+      "tags": ["简约", "白色"],
+      "uploaded_at": "2026.12.22 11:30",
+      "recommended": true
+    },
+    "splendid-chapter": {
+      "name": "华章",
+      "author": "SLW_0731",
+      "price": 0.0,
+      "style": "红歌",
+      "tags": ["红歌", "红色"],
+      "uploaded_at": "2026.12.22 13:50",
+      "recommended": true
+    },
+    "black-gold-dj": {
+      "name": "黑金",
+      "author": "SLW_0731",
+      "price": 0.0,
+      "style": "复古",
+      "tags": ["复古", "金色"],
+      "uploaded_at": "2026.12.22 09:10",
+      "recommended": false
+    }
+  }
+}

@@ -7,7 +7,7 @@
 每套动效保留自己的目录、页面与资源。第一阶段架构统一后：
 
 - 全项目唯一的 SDK：`sdk/jl-sdk.js`（各皮肤用 `<script src="../sdk/jl-sdk.js"></script>` 引入）。
-- 每套皮肤有自己的 `effect.json`（配置唯一来源）、`index.html`、`skin.js`（`window.JL_SKIN` 生命周期接口）与原有引擎资源。
+- 每套皮肤有自己的 `effect.json`（页面/接口配置唯一来源）、`index.html`、`skin.js`（`window.JL_SKIN` 生命周期接口）与原有引擎资源；卡片展示元数据集中在 `motion/catalog.json`。
 - 公共能力（宿主数据、拆句、播放时钟、生命周期、窗口拖动）由 SDK 统一负责；皮肤只负责自身展示与动画。
 
 ## 基础原则：渲染技术自主
@@ -42,8 +42,9 @@ SDK 统一的是宿主通信、数据结构、歌词拆句、播放时钟和生�
 ```
 motion/
 ├── sdk/jl-sdk.js          # 全项目唯一
+├── catalog.json           # 控制台卡片展示元数据集中表（名称/作者/售价/风格/标签/时间/推荐位）
 └── <皮肤 id>/
-    ├── effect.json        # 配置唯一声明来源
+    ├── effect.json        # 页面/接口配置唯一声明来源
     ├── index.html         # 引入 ../sdk/jl-sdk.js 与 skin.js（经典脚本）
     ├── skin.js            # window.JL_SKIN
     └── 原有引擎/主题/图片/字体资源
@@ -61,6 +62,29 @@ motion/
 | `lineFeed` | `current` / `pair` / `words` |
 | `splitPer` | 正整数，当前皮肤拆句字数 |
 | `params` | v1 固定 `{}`，由 SDK 透传到 `ctx.params`；视觉参数继续留在 `theme.js` / `config.js` / `layout.js` |
+
+`name` / `author` / `price` / `style` / `tags` / `uploaded_at` / `recommended` 等展示元数据由两份表承载
+（随安装包分发，改表即改线上展示）：
+
+- 每套皮肤的 `effect.json`：**作者的设置**，写 `name` / `author` / `price` / `style` / `tags` / `uploaded_at`（不写 `recommended`），方便后续数据同步；
+- `motion/catalog.json`：**工具收集表**，`effects.<皮肤 id>` 下记录同样字段并额外维护 `recommended`（「热门」推荐位）。
+
+当前阶段卡片显示以 `catalog.json` 为准，catalog 没有该皮肤条目时才回退 `effect.json` 的同名字段。
+
+| catalog 字段 | 说明 |
+| --- | --- |
+| `name` | 可选，控制台卡片与悬浮详情显示的动效名称；不写则沿用 `effect.json` 的 `name` |
+| `author` | 可选，来源/作者（当前六套均为 `官方制作`），缺省 `"匿名"`；控制台悬浮详情最多显示前 8 个字，超出用「…」截断 |
+| `price` | 可选，`0.00`–`9.99`（只有个位 + 两位小数），缺省 `0.0`；只写价格数字（`0.00` 即免费；写 `"3.50"` 或 `3.5` 都按 `3.50` 显示），超上限钳到 `9.99`，不会变免费 |
+| `style` | 可选，`红歌` / `简约` / `朴素` / `复古`；留空或写错都不参与风格筛选 |
+| `tags` | 可选，最多 6 项、每项 1–4 字的字符串数组；空项/超 4 字的项不显示，悬浮详情「标签」只显示前 3 个 |
+| `uploaded_at` | 可选，`YYYY.MM.DD HH:MM`（如 `2026.12.21 09:51`），供「上传时间最新」排序与悬浮详情「发布时间」（同一样式），后端另派生 `upload_ts` |
+| `recommended` | 仅 `catalog.json` 维护（工具侧「热门」推荐位），布尔，缺省 `false`；卡片左上角红底白字「Hot」三角角标；「热门推荐」排序 = 热门在前，同一档位（同为热门或同为非热门）按发布时间最新排序 |
+
+> `hot` 字段已停用（暂无真实热度数据），两份表里都不写。
+
+表里没有条目时回退读 `effect.json` 的同名字段（兼容旧写法）；单个字段写错只回退该字段默认值并记日志，
+不丢整条、不影响皮肤加载。前端不直接读取这两份文件，展示字段由 `console_api.get_state().motion_effects` 下发。
 
 当前六套皮肤配置（迁移后写入各自 `effect.json`）：
 
@@ -85,10 +109,10 @@ motion/
 - `overlay_api.get_state()` 原有顶层字段不变（`title` / `artist` / `lines` / `position_ms` / `ts` /
   `playing` / `lyric_status` 等），新增 `motion`，**只放当前皮肤配置**（上表字段），不复制运行数据；
   `layout_zone=basic` 时仍返回当前所选皮肤配置。
-- 缓存键 `(id, mtime)`；`config.py` 与控制台都从扫描结果读取，不再各自硬编码。
-- `console_api.get_state()` 提供 `motion_effects: [{id, name}, ...]`，控制台卡片按接口生成或更新名称；
-  截图仍为 `src/frontend/img/effects/<id>.png`。
-- 前端不得自行读 `effect.json`，不得用 `fetch` / XHR 读宿主文件。
+- 缓存键 `(id, mtime)`（展示元数据表 `catalog.json` 按 `(路径, mtime)` 另行缓存）；`config.py` 与控制台都从扫描结果读取，不再各自硬编码。
+- `console_api.get_state()` 提供 `motion_effects: [{id, name, author, price, style, tags, uploaded_at, upload_ts, recommended}, ...]`，
+  控制台卡片、付费/顺序/风格筛选与悬浮详情均按这份清单生成；截图仍为 `src/frontend/img/effects/<id>.png`。
+- 前端不得自行读 `effect.json` / `catalog.json`，不得用 `fetch` / XHR 读宿主文件。
 
 ### `window.JL`
 
