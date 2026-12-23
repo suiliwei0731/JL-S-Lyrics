@@ -1,10 +1,12 @@
 # 本地开发与构建
 
+简流歌词工具是面向唱歌直播的歌词美化工具，主打多赛道主题歌词皮肤与专属吸睛歌词效果。本文档说明本地开发、质量检查与构建流程。
+
 ## 1. 环境要求
 
 - Windows 10/11 x64；Python 3.12。
 - Microsoft Edge WebView2 Runtime。
-- 酷狗音乐 / QQ 音乐 / 汽水音乐，用于播放器与歌词联调。
+- 酷狗音乐 / 网易云音乐 / QQ 音乐 / 汽水音乐 / 酷我音乐 / 全民K歌，用于播放器与歌词联调。
 - 构建安装包需要 NSIS；可通过 `NSIS_EXE` 指定 `makensis.exe` 路径。
 - Node.js 仅用于可选的 `node --check` JS 语法检查，不是运行或构建依赖。
 
@@ -97,6 +99,7 @@ release\JL-S-PLT-Bootstrapper.exe
 ## 7. 新增动效皮肤
 
 新增或维护 `src/frontend/motion/<皮肤>/` 下的动效皮肤，遵循
-[皮肤开发标准](skin-development.md)：`effect.json` 是配置唯一来源，`skin.js` 通过
+[皮肤开发标准](skin-development.md)：`effect.json` 是页面配置来源，展示元数据集中在
+`src/frontend/motion/catalog.json`（当前阶段卡片显示以集中表为准）；`skin.js` 通过
 `window.JL_SKIN` 接入唯一 SDK，控制台清单与打包产物由既有机制自动纳入，无需改 Python 或控制台前端。
 接口字段与验证工具的权威说明见 `src/frontend/motion/README.md`。

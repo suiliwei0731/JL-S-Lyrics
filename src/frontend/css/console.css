@@ -1130,6 +1130,46 @@
   }
   .about-platform { color: var(--text-2); font-size: 12.5px; }
 
+  /* ── 关于：活动广告位（多图自动轮播） ───────────────── */
+  .adbar { margin-top: 20px; }
+  .adbar-viewport {
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .04);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
+  }
+  .adbar-track {
+    display: flex;
+    height: 100%;
+    transition: transform 520ms cubic-bezier(.22, .61, .36, 1);
+    will-change: transform;
+  }
+  .adbar-slide {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  .adbar-dots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
+  .adbar-dots[hidden] { display: none; }
+  .adbar-dot {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .22);
+    cursor: pointer;
+    transition: width 220ms ease, background-color 220ms ease;
+  }
+  .adbar-dot:hover { background: rgba(255, 255, 255, .4); }
+  .adbar-dot.on { width: 18px; background: var(--accent-hi); }
+  .adbar-dot:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 3px; }
+
   /* ── 关于：联系方式图标与悬浮卡片 ─────────────────── */
   .about-contact { gap: 14px; }
   .contact-icons { display: flex; align-items: center; gap: 6px; }

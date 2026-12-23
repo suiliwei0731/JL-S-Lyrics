@@ -1,5 +1,7 @@
 # 系统架构
 
+简流歌词工具是歌词美化工具，以多赛道主题歌词皮肤为核心，为唱歌直播提供专属吸睛的歌词浮窗；歌词读取、渲染与捕获是支撑这套皮肤体系的底层管线。
+
 ## 1. 进程模型
 
 程序保留三个进程，通过用户数据目录中的 JSON 文件松耦合通信：
@@ -30,7 +32,7 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/app.py` | 程序入口、控制台/浮窗/worker 模式分派 |
 | `src/app_paths.py` | 只读资源路径、用户数据路径、旧数据目录迁移 |
 | `src/_version.py` | 应用、项目元数据与安装包的版本号单一来源 |
-| `src/core/config.py` | 配置默认值、字段校验、历史迁移、行型派生规则、`effect.json` 动态扫描与校验 |
+| `src/core/config.py` | 配置默认值、字段校验、历史迁移、行型派生规则、`effect.json` 页面配置扫描与 `catalog.json` 展示元数据合并校验 |
 | `src/core/ipc.py` | JSON 读取与“临时文件 + fsync + os.replace”原子写 |
 | `src/core/logging_setup.py` | 控制台、浮窗、worker 日志配置与轮转 |
 | `src/players.py` | 酷狗、网易云、QQ 音乐、汽水音乐、酷我、全民K歌的注册表与播放器差异配置（进度 / 歌词线路按这里的字段决定） |
@@ -61,8 +63,9 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 当前项目未使用该路径，旧「目录必须完全自包含」的约束不再适用。
 
 动效页里公共能力（宿主数据、拆句、播放时钟、生命周期、窗口拖动）由唯一 SDK
-`frontend/motion/sdk/jl-sdk.js` 提供，每套皮肤保留自己的 `effect.json`、`index.html`、`skin.js` 与原有资源；
-配置唯一来源与接口契约见 `frontend/motion/README.md`。
+`frontend/motion/sdk/jl-sdk.js` 提供，每套皮肤保留自己的 `effect.json`（页面配置与作者侧展示字段）、`index.html`、`skin.js` 与原有资源；
+展示元数据集中在 `frontend/motion/catalog.json`（当前阶段卡片显示以集中表为准，无条目时回退 `effect.json`）。
+接口契约见 `frontend/motion/README.md`。
 
 皮肤配置不再硬编码：`core/config.py` 动态扫描各皮肤目录的 `effect.json`（稳定排序、`(id, mtime)` 缓存、
 校验跳过与默认回退），`FIELD_RULES["motion_effect"]` 的枚举随扫描结果生成；
@@ -106,7 +109,7 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
   → lyrics/provider.py 自定义歌词目录 → 本播放器本地缓存 → 本播放器在线来源 → lrclib
   → 解析为统一 lines / words 并写入 state.json
   ├─ 基础页：overlay.js 的 livePos + findIdx 定位当前行
-  │           → 行样式、滚动、尺寸测量、KTV 扫光或逐字模糊
+  │           → 行样式、滚动、尺寸测量、逐字扫光（基础模式可选）或逐字模糊
   └─ 动效页：SDK 的 Clock + splitLines + findIdx 组装 frame
               → skin.js 的 render(frame) → 皮肤自绘（渲染技术自主）
 ```

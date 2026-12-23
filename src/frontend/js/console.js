@@ -1589,6 +1589,63 @@ document.addEventListener('keydown', (e) => {
   if (!$('lyricModal').hidden) $('lyricModal').hidden = true;
 });
 
+/* ---------- 关于：活动广告轮播（img 多于一张时自动切换，单张时静态显示） ---------- */
+const AD_AUTOPLAY_MS = 4500;
+function initAdCarousel() {
+  const bar = $('adBar');
+  if (!bar) return;
+  const track = $('adTrack');
+  const dotBox = $('adDots');
+  const page = bar.closest('.page');
+  const slides = Array.from(track.querySelectorAll('.adbar-slide'));
+  if (slides.length < 2) return;
+  const dots = slides.map((_, i) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = 'adbar-dot' + (i === 0 ? ' on' : '');
+    dot.setAttribute('aria-label', '切换到第 ' + (i + 1) + ' 张广告');
+    dot.addEventListener('click', () => { go(i); start(); });
+    dotBox.appendChild(dot);
+    return dot;
+  });
+  dotBox.hidden = false;
+  let idx = 0;
+  let timer = null;
+  let hoverIn = false;
+  let focusIn = false;
+  function go(i) {
+    idx = (i + slides.length) % slides.length;
+    track.style.transform = 'translateX(' + (-idx * 100) + '%)';
+    dots.forEach((d, n) => {
+      d.classList.toggle('on', n === idx);
+      if (n === idx) d.setAttribute('aria-current', 'true');
+      else d.removeAttribute('aria-current');
+    });
+  }
+  function canPlay() {
+    return !hoverIn && !focusIn && !document.hidden && !(page && !page.classList.contains('on'));
+  }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  function start() {
+    stop();
+    if (!canPlay()) return;
+    timer = setInterval(() => { if (canPlay()) go(idx + 1); }, AD_AUTOPLAY_MS);
+  }
+  // 鼠标悬停、键盘聚焦到圆点时暂停；切到别页或窗口隐藏时停止空转
+  bar.addEventListener('mouseenter', () => { hoverIn = true; stop(); });
+  bar.addEventListener('mouseleave', () => { hoverIn = false; start(); });
+  bar.addEventListener('focusin', () => { focusIn = true; stop(); });
+  bar.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && bar.contains(e.relatedTarget)) return;
+    focusIn = false;
+    start();
+  });
+  document.addEventListener('visibilitychange', start);
+  document.querySelectorAll('.nav-item').forEach(n => n.addEventListener('click', start));
+  go(0);
+  start();
+}
+
 /* ---------- 启动 ---------- */
 let busy = false;
 let pollTimer = null;
@@ -1626,6 +1683,7 @@ async function onApiReady() {
 window.addEventListener('pywebviewready', onApiReady);
 
 async function boot() {
+  initAdCarousel();
   await loadFonts(S.font_family);
   if (apiAvailable()) {
     onApiReady();
