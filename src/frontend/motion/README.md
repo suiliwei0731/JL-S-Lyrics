@@ -97,6 +97,7 @@ motion/
 | splendid-chapter | [672, 378] | current | 7 |
 | black-gold-dj | [672, 378] | current | 12 |
 | huanmai | [880, 468] | current | 2 |
+| christmas | [672, 378] | current | 7 |
 
 `black-gold-dj` 的 `perRow: 6` 是双行排版参数，不是拆句参数。
 
