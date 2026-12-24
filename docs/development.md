@@ -76,7 +76,7 @@ release\JL-S-PLT-Bootstrapper.exe
 ## 5. 版本与发布
 
 - `src/_version.py` 中的 `VERSION` 是版本号唯一来源（程序显示、`pyproject.toml` 动态元数据和 NSIS 安装包都读它）；不要在 `build/installer.nsi` 或程序 API 中另外维护当前版本号。
-- 在 `CHANGELOG.md` 添加 `## v<版本>` 记录；README 的版本示例只用于说明命名，CHANGELOG 与发布说明中的版本文字是发布与历史记录，不是程序或构建的版本来源。
+- 发版时的更新说明填写在发布工具中（写入 COS `version.json` 的 `notes`，客户端检测更新时展示）；README 的版本示例只用于说明命名。
 - 提交前跑质量门禁：`python -m ruff check src tests`、`python -m pytest -q`；改过前端 JS 时再跑 `node --check`。
 
 发布顺序固定为「构建 → 本地覆盖安装冒烟 → 提交推送」，不要跳步或调换，尤其不要构建完直接发布。

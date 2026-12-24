@@ -138,7 +138,7 @@
 
 ## 反馈
 
-遇到问题或有功能建议，欢迎提 [Issue](../../issues)。版本变化见 [CHANGELOG.md](CHANGELOG.md)。
+遇到问题或有功能建议，欢迎提 [Issue](../../issues)。
 
 ## 许可证
 

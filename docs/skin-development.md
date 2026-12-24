@@ -347,7 +347,7 @@ node --check src\frontend\motion\<皮肤 id>\skin.js   # 有 Node.js 时
 无 `bridge.js`、生命周期三函数、`effect.json` 字段与配置值、无第二套时钟/轮询、皮肤不调用旧拆句 helper。
 
 > **新增皮肤必须先更新门禁清单，否则 `pytest` 直接失败。**
-> `test_all_six_effects_valid()` 里 `assert set(specs) == set(IDS)` 是全量集合断言，
+> `test_all_effects_valid()` 里 `assert set(specs) == set(IDS)` 是全量集合断言，
 > 新增一个 `effect.json` 就会让扫描结果多出一项。落地时同步改
 > `tests/test_motion_migration.py` 的 `IDS` 与 `test_effect_json_matches_declared_split_and_linefeed()`
 > 的 `expect` 表（`splitPer` / `lineFeed`）。`tests/test_sdk_contract.py` 与

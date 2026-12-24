@@ -54,6 +54,15 @@
       "tags": ["复古", "金色"],
       "uploaded_at": "2026.12.22 09:10",
       "recommended": false
+    },
+    "huanmai": {
+      "name": "幻脉",
+      "author": "SLW_0731",
+      "price": 0.0,
+      "style": "简约",
+      "tags": ["霓虹", "炫彩", "动感"],
+      "uploaded_at": "2026.12.23 17:20",
+      "recommended": true
     }
   }
 }

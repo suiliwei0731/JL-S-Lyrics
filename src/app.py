@@ -23,7 +23,7 @@ from core.config import DEFAULTS
 from core.logging_setup import setup_logging
 from ui.console_api import Api
 from ui.overlay_api import OverlayApi
-from ui.window import _enable_true_transparency, _set_app_user_model_id
+from ui.window import _enable_true_transparency, _set_app_user_model_id, enable_taskbar_minimize
 
 # 窗口/任务栏图标：放在 frontend 下，源码运行与打包后都能直接读到
 ICON_PATH = os.path.join(FRONTEND_DIR, "app.ico")
@@ -51,6 +51,9 @@ def main():
     api._console_window = console
     # 页面加载完成后注册歌词列表的原生拖入（需要 DOM 就绪才能拿到完整文件路径）
     console.events.loaded += api.attach_lyric_drop
+    # 无边框窗口先补 WS_MINIMIZEBOX，让任务栏图标可以点击最小化 / 还原；
+    # 必须在 DWM 玻璃之前应用，避免样式变更影响透明渲染
+    console.events.before_show += lambda: enable_taskbar_minimize(console)
     # 透明窗体 + DWM 玻璃：页面只画中间那张圆角卡片，四角露出桌面
     _enable_true_transparency(console, False)
 

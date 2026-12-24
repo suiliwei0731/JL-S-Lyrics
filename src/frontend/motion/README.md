@@ -55,7 +55,7 @@ motion/
 | 字段 | 说明 |
 | --- | --- |
 | `id` | 皮肤 ID，必须与目录名一致 |
-| `name` | 展示名，与控制台卡片一致（云歌 / 拾光 / 星弦 / 落雨 / 华章 / 黑金） |
+| `name` | 展示名，与控制台卡片一致（云歌 / 拾光 / 星弦 / 落雨 / 华章 / 黑金 / 幻脉） |
 | `api` | SDK 接口版本，当前只能为 `1` |
 | `size` | `[w, h]` 窗口逻辑尺寸 |
 | `entry` | 皮肤目录内页面相对路径，不得越界 |
@@ -86,7 +86,7 @@ motion/
 表里没有条目时回退读 `effect.json` 的同名字段（兼容旧写法）；单个字段写错只回退该字段默认值并记日志，
 不丢整条、不影响皮肤加载。前端不直接读取这两份文件，展示字段由 `console_api.get_state().motion_effects` 下发。
 
-当前六套皮肤配置（迁移后写入各自 `effect.json`）：
+当前七套皮肤配置（写入各自 `effect.json`）：
 
 | id | size | lineFeed | splitPer |
 | --- | --- | --- | ---: |
@@ -96,6 +96,7 @@ motion/
 | falling-rain | [672, 378] | current | 22 |
 | splendid-chapter | [672, 378] | current | 7 |
 | black-gold-dj | [672, 378] | current | 12 |
+| huanmai | [880, 468] | current | 2 |
 
 `black-gold-dj` 的 `perRow: 6` 是双行排版参数，不是拆句参数。
 

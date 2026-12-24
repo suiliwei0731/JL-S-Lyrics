@@ -12,7 +12,7 @@
     return s.align === 'right' && Number(s.letter_rows) !== 2 && s.lyric_mode !== 'letter';
   }
 
-  function build(lines) {
+  function build(lines, splitPlain) {
     ktvIdx = -1;
     ktvSpans = [];
     ktvStyleSig = '';
@@ -31,8 +31,9 @@
       row.appendChild(tri);
       const text = document.createElement('span');
       text.className = 'text';
-      // 逐字/逐词 span：折行时每个字自然换行，KTV 扫光按 span 上色
-      const ws = normalizeWordList(ln);
+      // 逐字/逐词 span：折行时每个字自然换行，KTV 扫光按 span 上色；
+      // 逐字模糊模式遇到无逐字时间戳的 LRC 行时，按整句时长均分出逐字 span 供聚焦使用
+      const ws = normalizeWordList(ln) || (splitPlain ? plainWordList(ln) : null);
       if (ws) {
         ws.forEach(w => {
           const sp = document.createElement('span');
@@ -886,6 +887,29 @@
     return ws;
   }
 
+  // 普通 LRC 只有整句时间戳、没有 words：逐字模糊却需要逐字 span 才能逐字对焦。
+  // 这里按整句时长和字数均分出显示层逐字时间，只影响浮窗聚焦动画，不改 state.json 原始时间戳。
+  function plainWordList(ln) {
+    const text = String(ln && ln.text != null ? ln.text : '');
+    const chars = Array.from(text);
+    const start = Number(ln && ln.start_ms);
+    if (!chars.length || !Number.isFinite(start)) return null;
+    let end = Number(ln && ln.end_ms);
+    if (!Number.isFinite(end) || end <= start) end = start + Math.max(1200, chars.length * 240);
+    const span = end - start;
+    let acc = 0;
+    return chars.map((ch) => {
+      const a = acc / chars.length;
+      acc += 1;
+      const b = acc / chars.length;
+      return {
+        text: ch,
+        start_ms: Math.round(start + span * a),
+        end_ms: Math.round(start + span * b),
+      };
+    });
+  }
+
   /* ==========================================================
    * 单句字数：超过设定字数的歌词按「词 / 字」边界拆成多句，
    * 拆出来的部分当作后续的新句子参与滚动、已播/预备行与逐字扫光，
@@ -1341,7 +1365,8 @@
     }
     // 信笺分段、竖向排版和折行字数决定 DOM 结构，切换后需要重建行元素
     const modeKey = [s.lyric_mode || 'parallel', s.vertical ? 1 : 0,
-                     s.max_chars, s.letter_rows].join('|');
+                     s.max_chars, s.letter_rows,
+                     (s.karaoke_reveal && !s.karaoke) ? 1 : 0].join('|');
     if (modeKey !== lastModeKey) {
       lastModeKey = modeKey;
       built = false;
@@ -1365,7 +1390,7 @@
     const next = rows.next;
     if (!built) {
       const hadRows = list.children.length > 0;
-      build(s.lines);
+      build(s.lines, !!s.karaoke_reveal && !s.karaoke);
       // 重建行元素和申请新宽度放在同一渲染帧，避免新文字先落在旧宽度的窗口里被裁（见 requestWidth）
       if (hadRows) requestWidth(s);
     }

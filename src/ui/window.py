@@ -87,6 +87,42 @@ def window_handle(win):
     return int(h.ToInt64()) if hasattr(h, "ToInt64") else int(h)
 
 
+def enable_taskbar_minimize(win):
+    """让无边框窗口的任务栏图标支持点击最小化 / 还原。
+
+    pywebview 把 FormBorderStyle 设为 None 后，WinForms 不会带 WS_MINIMIZEBOX，
+    Windows 任务栏因此只把该图标当作「激活 / 还原」，不会在再次点击时最小化。
+    补上该样式位即可恢复原生任务栏切换行为，不影响透明、拖动或置顶。
+    """
+    if win is None or getattr(win, "native", None) is None:
+        return
+    try:
+        user32 = ctypes.windll.user32
+        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.GetWindowLongW.restype = wintypes.LONG
+        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.LONG]
+        user32.SetWindowLongW.restype = wintypes.LONG
+        user32.SetWindowPos.argtypes = [
+            wintypes.HWND, wintypes.HWND,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            wintypes.UINT,
+        ]
+        user32.IsWindow.argtypes = [wintypes.HWND]
+        user32.IsWindow.restype = wintypes.BOOL
+        hwnd = window_handle(win)
+        if not user32.IsWindow(hwnd):
+            return
+        style = user32.GetWindowLongW(hwnd, -16)  # GWL_STYLE
+        ws_minimizebox = 0x00020000
+        if style & ws_minimizebox:
+            return
+        user32.SetWindowLongW(hwnd, -16, style | ws_minimizebox)
+        # SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+        user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)
+    except Exception:
+        pass
+
+
 def drag_window_loop(hwnd):
     """跟随鼠标拖动窗口，直到松开左键。
 
