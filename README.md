@@ -12,7 +12,7 @@
 
 一款为唱歌直播打造的**歌词美化工具**：支持酷狗音乐、网易云音乐、QQ 音乐、汽水音乐、酷我音乐、全民K歌，歌词跟着歌曲实时滚动，文字样式、版式与多赛道主题动效皮肤自由搭配，轻松做出专属的吸睛歌词效果；歌词显示在独立浮窗里，直接加进抖音直播伴侣的画面，不用把整个播放器投出去。
 
-![版本](https://img.shields.io/badge/version-1.2.1-blue)
+![版本](https://img.shields.io/badge/version-1.2.2-blue)
 ![平台](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -80,7 +80,7 @@
 
 1. 下载并运行 `JL-S-PLT-Bootstrapper.exe`；
 2. 安装器会按需下载并安装 WebView2 运行库、主程序安装包，随后自动完成安装；
-3. 安装完成后可勾选运行程序，桌面出现 **简流歌词工具（正式版V1.2.1）** 快捷方式。
+3. 安装完成后可勾选运行程序，桌面出现 **简流歌词工具（正式版V1.2.2）** 快捷方式。
 
 <img src="assets/screenshots/desktop-shortcut.png" alt="桌面快捷方式" width="120">
 
