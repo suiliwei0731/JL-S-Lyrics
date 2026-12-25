@@ -6,7 +6,8 @@
 同进程内无法中断，会冻住整个 UI。放到子进程后，主进程用看门狗杀进程重启即可，
 主 UI 永不冻结。
 
-命令通道：主进程写 cmd.json（refresh），本子进程每 tick 读取并清除。
+命令通道：主进程写带 seq 的 cmd.json（refresh），本子进程每 tick 读取、只处理更大的 seq。
+文件不删除，避免「读取 → 删除」之间主进程写入的命令被这次删除一起清掉。
 """
 import logging
 import os
@@ -47,6 +48,7 @@ def _parent_pid_from_argv():
 # 父进程 PID，用于父进程退出时自动结束，避免残留孤儿进程
 PARENT_PID = _parent_pid_from_argv()
 _refresh_thread = None
+_last_cmd_seq = 0
 
 
 def _parent_alive():
@@ -94,20 +96,46 @@ def _handle_cmd(ks, cmd):
         _start_refresh(ks)
 
 
+def _cmd_seq(cmd):
+    """取命令序号；非法输入返回 -1，旧格式（无 seq）按 0 处理。
+
+    _last_cmd_seq 初值就是 0，所以无 seq 的旧文件同样不会被当作新命令。
+    """
+    if not isinstance(cmd, dict):
+        return -1
+    try:
+        return int(cmd.get("seq") or 0)
+    except (TypeError, ValueError):
+        return -1
+
+
+def _accept_cmd(cmd):
+    """只接受比已处理序号更新的命令；cmd.json 不删除。"""
+    global _last_cmd_seq
+    seq = _cmd_seq(cmd)
+    if seq <= _last_cmd_seq:
+        return False
+    _last_cmd_seq = seq
+    return True
+
+
+def _init_cmd_seq():
+    """以现有 cmd.json 的序号初始化：worker 重启时不重放上一次会话的命令。"""
+    global _last_cmd_seq
+    _last_cmd_seq = max(_last_cmd_seq, _cmd_seq(ipc.read_json(CMD_PATH)))
+
+
 def main():
     setup_logging("worker")
     ks = PlayerState(read_player_id())
     ks.start()
+    _init_cmd_seq()
     while True:
         if not _parent_alive():
             break
-        # 处理主进程下发的命令
+        # 处理主进程下发的命令（不删文件，只认新序号）
         cmd = ipc.read_json(CMD_PATH)
-        if cmd is not None:
-            try:
-                os.remove(CMD_PATH)
-            except Exception:
-                pass
+        if _accept_cmd(cmd):
             _handle_cmd(ks, cmd)
         try:
             snap = ks.snapshot()

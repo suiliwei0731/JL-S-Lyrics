@@ -175,6 +175,7 @@ class LyricProvider:
         酷狗：本地 KRC → 酷狗在线
         QQ  ：本地 QRC → QQ 在线
         汽水：汽水缓存（entries.db）→ 无在线接口 → lrclib
+        全民K歌：本地 QRC → 酷狗 / QQ / 网易云在线（原唱时间轴，可能和伴奏对不齐）→ lrclib
         """
         plan = get_player(prefer)
 

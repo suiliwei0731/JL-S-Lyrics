@@ -4,7 +4,7 @@
 控制台 / 浮窗 / worker 三个进程通过 DATA_DIR 下的 JSON 文件松耦合通信：
 - config.json：UI 配置（控制台写，浮窗 100ms 轮询读）
 - state.json：播放状态快照（worker 写，两个窗口轮询读）
-- cmd.json：控制台 → worker 的命令（控制台写，worker 读后清除）
+- cmd.json：控制台 → worker 的命令（控制台写带 seq，worker 只认更大序号、不删文件）
 
 直接覆盖写会让轮询方偶发读到半截 JSON 而回退默认值，表现为配置/歌词闪烁；
 这里统一用「写临时文件 + fsync + os.replace」的原子写，并在 Windows 上对

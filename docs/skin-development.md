@@ -180,7 +180,8 @@ effect.json 里若仍出现这些字段会被忽略并记一条 `logger.warning`
 2. 必须包含 `<script src="../sdk/jl-sdk.js"></script>` 和 `<script src="skin.js"></script>`，
    且 **SDK 在 `skin.js` 之前**；自有脚本可放在这两者之前（现有皮肤都这么做）。
 3. 页面是 `file://` 直载：冷启动与运行时换肤都由宿主以 `as_uri()` 生成 `file://` URL 交给 WebView2，
-   `../sdk/jl-sdk.js` 可正常加载。资源一律用**本目录相对路径**。
+   `../sdk/jl-sdk.js` 可正常加载。皮肤自己的资源用**本目录相对路径**。
+   PixiJS 用已有的 `../vendor/pixi.min.js`，不要再往皮肤目录复制一份。
 4. 透明窗口、尺寸、置顶、鼠标穿透、背景模式由宿主控制；皮肤**不得覆盖整个窗口的不透明背景**。
 
 ```html

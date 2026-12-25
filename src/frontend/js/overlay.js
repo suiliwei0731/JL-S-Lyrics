@@ -1261,7 +1261,9 @@
 
   // 播放中的位置只进不退：酷狗进度条本身是约 1 秒粒度的阶梯刷新，快照又按 ts
   // 外推，两次快照的「位置增量」常小于「时间增量」，直接采用会让歌词/逐字回跳百来毫秒。
-  // 小幅回退一律吞掉；拖动进度与切歌都是大幅跳变，仍照常跟随。
+  // 小幅回退一律吞掉；拖动进度与切歌都是大幅跳变，仍照常跟随并把水位降到新位置，
+  // 否则往回拖之后进度一旦走回旧高点 600ms 内就会被拽回去（与 SDK Clock 同一条规则）。
+  const JITTER_MS = 600;
   let liveLast = 0;
   let liveKey = '';
   function livePos(s) {
@@ -1273,16 +1275,17 @@
       if (lag > 0 && lag < 2) p += lag * 1000;
     }
     // 钳制不含 offset 的原始位置，用户调歌词偏移时不受影响
-    if (s.playing && p < liveLast && liveLast - p < 600) p = liveLast;
-    if (p > liveLast) liveLast = p;
+    if (s.playing && p < liveLast && liveLast - p < JITTER_MS) p = liveLast;
+    if (p > liveLast || p < liveLast - JITTER_MS) liveLast = p;
     return Math.max(0, p + (s.offset_ms || 0));
   }
 
   let stateCache = null;
   let lastSig = '';
   function linesSig(lines) {
-    return lines.length + '|' + (lines[0] ? lines[0].text : '') + '|' +
-           (lines.length ? lines[lines.length - 1].text : '');
+    // 与 SDK 的 processedLines 一致：整份歌词内容参与签名。
+    // 只看行数 + 首尾文本时，中间句或 words / 时间戳变了会命中旧缓存而不重拆。
+    return JSON.stringify(lines || []);
   }
   function showHint(s, html) {
     list.innerHTML = '';

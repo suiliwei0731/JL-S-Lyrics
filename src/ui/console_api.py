@@ -73,6 +73,8 @@ def _version_key(text):
 
 class Api:
     STALE_TIMEOUT = 4.0
+    # 快照持续刷新但 playing=true 且 position_ms 不变超过这个秒数，视为进度冻结
+    FROZEN_TIMEOUT = 10.0
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -676,8 +678,12 @@ class Api:
             logger.exception("转发拖入路径失败")
 
     def _send_cmd(self, cmd):
-        # 原子写统一走 core.ipc：写临时文件 + fsync + 重试替换，worker 不会读到半截 JSON
-        ipc.atomic_write_json(self.cmd_path, cmd)
+        # 原子写统一走 core.ipc：写临时文件 + fsync + 重试替换，worker 不会读到半截 JSON。
+        # 序号用墙钟纳秒，跨控制台重启仍递增；worker 只认更大的序号且不删文件，
+        # 避免「worker 读命令 → 删文件」之间写入的命令被一起清掉。
+        payload = dict(cmd)
+        payload["seq"] = time.time_ns()
+        ipc.atomic_write_json(self.cmd_path, payload)
 
     def _spawn_worker(self):
         with self._worker_lock:
@@ -725,13 +731,17 @@ class Api:
         last_spawn = time.monotonic()
         # 连续快速重启按 1 → 2 → 4 … 最长 30 秒退避，避免 worker 启动即崩时每秒刷日志
         backoff = 1.0
+        # 内容冻结检测：mtime 只证明文件在刷新，不能证明 position_ms 在推进
+        last_pos_key = None
+        pos_changed_at = last_spawn
         while True:
             time.sleep(1.0)
-            need_restart = False
+            stale = False
+            frozen = False
             with self._worker_lock:
                 w = self._worker
             if w is None or w.poll() is not None:
-                need_restart = True
+                stale = True
             else:
                 try:
                     stale = (
@@ -742,16 +752,41 @@ class Api:
                     # state.json 还不存在（首次启动或刚被清理）：按 worker 存活时长判断，
                     # 否则「进程活着但一直不产出快照」的情形永远检测不到
                     stale = time.monotonic() - last_spawn > self.STALE_TIMEOUT
-                need_restart = stale
+                key = None
+                snap = ipc.read_json(self.state_path)
+                if isinstance(snap, dict) and snap.get("playing"):
+                    try:
+                        pos = int(snap.get("position_ms") or 0)
+                    except (TypeError, ValueError):
+                        pos = 0
+                    try:
+                        dur = int(snap.get("duration_ms") or 0)
+                    except (TypeError, ValueError):
+                        dur = 0
+                    # 歌放到结尾时 worker 用 duration_s 封顶位置，播放器仍可能报
+                    # playing=true：这是合法的静止，不是采样卡住，重启也修不好。
+                    # 留 1s 容差，覆盖进度条 1 秒粒度与毫秒取整误差。
+                    at_end = dur > 0 and pos >= dur - 1000
+                    # 切歌与暂停都会重置计时；只有同一首歌播放中位置不动才算冻结
+                    if not at_end:
+                        key = (snap.get("title"), snap.get("artist"), pos)
+                if key != last_pos_key:
+                    last_pos_key = key
+                    pos_changed_at = time.monotonic()
+                frozen = (key is not None and not stale
+                          and time.monotonic() - pos_changed_at > self.FROZEN_TIMEOUT)
+            need_restart = stale or frozen
             if not need_restart:
                 backoff = 1.0
                 continue
             if time.monotonic() - last_spawn < backoff:
                 continue
             logger.info(
-                "watchdog respawn needed (worker=%s)",
-                "None" if w is None else w.poll(),
+                "watchdog respawn needed (worker=%s, stale=%s, frozen=%s)",
+                "None" if w is None else w.poll(), stale, frozen,
             )
             self._spawn_worker()
             last_spawn = time.monotonic()
+            pos_changed_at = last_spawn
+            last_pos_key = None
             backoff = min(30.0, backoff * 2)

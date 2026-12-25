@@ -42,7 +42,7 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/lyrics/wesing_cache.py` | 全民K歌本地 QRC 逐字歌词缓存（跳过 `[offset:0]\n` 明文头后复用 `qrc_decoder`） |
 | `src/player/audio_progress.py` | 酷我 / 网易云回环音频与本地缓存频谱匹配进度 |
 | `src/player/worker.py` | 独立采集进程、命令处理、状态写盘、父进程守卫 |
-| `src/lyrics/` | 歌词线路编排（自定义目录 → 本播放器本地缓存 → 本播放器在线 → lrclib）与 KRC/QRC/LRC 解析 |
+| `src/lyrics/` | 歌词线路编排（自定义目录 → 本播放器本地缓存 → `players.py` 登记的在线来源 → lrclib）与 KRC/QRC/LRC 解析。全民K歌没有自己的在线接口，未命中本地 QRC 时在线来源是酷狗 / QQ / 网易云 |
 | `src/lyrics/custom_dir.py` | 自定义歌词目录：读取、匹配「歌手 - 歌名」/「歌名」、拖入导入 |
 | `src/lyrics/soda_cache.py` | 汽水音乐本地歌词缓存 `entries.db` 的只读解析 |
 | `src/qrc_decoder.py` | QQ 音乐本地 QRC 解码：QMC 异或 + 三段 DES + zlib |
@@ -83,7 +83,7 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | --- | --- | --- | --- |
 | `config.json` | 控制台 | 控制台、浮窗 | 字体、颜色、布局、背景、鼠标模式等配置 |
 | `state.json` | worker | 控制台、浮窗 | 播放快照、歌词行、歌词状态、快照时间 |
-| `cmd.json` | 控制台 | worker | 一次性命令，例如强制重新搜索歌词 |
+| `cmd.json` | 控制台 | worker | 带 `seq` 的命令，例如重新搜索歌词。worker 只认更大的序号，不删除文件 |
 | `cache/` | 歌词提供器 | 歌词提供器 | 歌词磁盘缓存 |
 | `lyrics/` | 用户 / 控制台 | 歌词提供器 | 自定义歌词目录（`local_lyric_dir` 可指向别处），所有播放器共用 |
 | `*.log` | 各进程 | 维护人员 | 运行与异常证据 |
@@ -97,14 +97,15 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 - `lyric_status`、`lyric_error`、`lines`；
 - 每行歌词包含 `start_ms`、`end_ms`、`text`，逐字歌词还包含 `words`。
 
-`position_ms` 是采集快照位置，不是前端实时时钟。基础页 `overlay.js` 的 `livePos` 只在播放中且快照滞后小于 2 秒时做本地外推，`offset_ms` 只应用一次；动效页由唯一 SDK 的 `Clock` 承担同一职责，`ctx.clock.position()` 的结果已包含一次 `offset_ms`，皮肤不得再加偏移或自建第二套时钟。两者还都遵守「反向回退 <600ms 视为抖动忽略」与「本地外推封顶 1s」。
+`position_ms` 是采集快照位置，不是前端实时时钟。基础页 `overlay.js` 的 `livePos` 只在播放中且快照滞后小于 2 秒时按 `ts` 外推，`offset_ms` 只应用一次；动效页由唯一 SDK 的 `Clock` 承担同一职责，`ctx.clock.position()` 的结果已包含一次 `offset_ms`，皮肤不得再加偏移或自建第二套时钟。两者都遵守「反向回退 <600ms 视为抖动忽略，≥600ms 立即跟随」。动效页另有「两次轮询之间本地外推封顶 1s」；基础页没有这条 1 秒封顶，这是有意保留的播放手感，不要为对齐去改基础页。
 
 ## 4. 歌词与渲染链路
 
 ```text
 播放器状态
   → player/state.py 检测歌曲与进度
-  → lyrics/provider.py 自定义歌词目录 → 本播放器本地缓存 → 本播放器在线来源 → lrclib
+  → lyrics/provider.py 自定义歌词目录 → 本播放器本地缓存 → players.py 登记的在线来源 → lrclib
+    全民K歌没有自己的在线接口：本地 QRC 未命中时，在线来源是酷狗 / QQ / 网易云（原唱时间轴，可能和伴奏对不齐；对不齐走自定义目录，架构层不另行拦截）
   → 解析为统一 lines / words 并写入 state.json
   ├─ 基础页：overlay.js 的 livePos + findIdx 定位当前行
   │           → 行样式、滚动、尺寸测量、逐字扫光（基础模式可选）或逐字模糊

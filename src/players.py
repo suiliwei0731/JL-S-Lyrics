@@ -23,6 +23,7 @@
 - 自定义歌词目录：用户在控制台指定的目录，全播放器共用，**永远最先尝试**
   （见 lyrics/custom_dir.py），不在本注册表里配置。
 - lyric_local / lyric_online：本播放器自己的歌词缓存与在线接口，按序尝试。
+  全民K歌没有自己的在线接口，`lyric_online` 登记为酷狗 / QQ / 网易云，这是唯一例外。
 - lyric_local_first：本地缓存是否先于在线接口。三家客户端都会把歌词缓存在本机，
   本地命中率极高。
 - lyric_local_wait_s：本地首查未命中时轮询等待秒数（只对本播放器自己的缓存有意义）。
@@ -124,7 +125,9 @@ PLAYERS = [
         # 全民K歌 PC 2.2 不注册 GSMTC 会话，主窗口标题形如「全民K歌 - 歌名」（无歌手）；
         # UIA 滑块只有 ValuePattern（0-1000 千分数），总时长在时间文本右侧，
         # 播放/暂停由 value 停滞判断，见 player/uia_value_progress.py。
-        # 没有可配对的本地歌词缓存，歌手由 provider 按歌名+时长反查后走在线歌词。
+        # 歌手由诊断日志补全（meta_source=wesing_log）。歌词先读本地 QRC
+        # （wesing_cache，与伴奏对齐）；没有缓存时才走酷狗 / QQ / 网易云在线词，
+        # 那是原唱时间轴，可能和伴奏对不齐，对不齐由用户放自定义歌词。
         "id": "wesing",
         "name": "全民K歌",
         "brand": "全民K歌",

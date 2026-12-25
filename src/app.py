@@ -9,6 +9,7 @@
 两个窗口读同一份 state.json（播放器状态）和 config.json（UI 配置），松耦合。
 控制台 / 浮窗的 JS Api 与窗口辅助拆分到 ui/ 包；本文件只负责进程入口与模式分派。
 """
+import logging
 import os
 import sys
 import time
@@ -28,17 +29,62 @@ from ui.window import _enable_true_transparency, _set_app_user_model_id, enable_
 # 窗口/任务栏图标：放在 frontend 下，源码运行与打包后都能直接读到
 ICON_PATH = os.path.join(FRONTEND_DIR, "app.ico")
 
+# 控制台单实例：三个进程共用 DATA_DIR 下的同一批 JSON，再开一个控制台会再拉一个
+# worker 同时写 state.json / config.json，看门狗也分不出「别人正在写」。
+CONSOLE_MUTEX_NAME = "Local\\JL-S-PLT-Console-Mutex"
+CONSOLE_WINDOW_TITLE = "简流个性化歌词控制台"
+_CONSOLE_MUTEX_HANDLE = None  # 进程生命周期内持有，不能被 GC 关闭
+
+
+def _activate_existing_console():
+    """已有实例时还原并激活它的窗口；激活失败也不阻断本次退出。"""
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+        user32.FindWindowW.restype = ctypes.c_void_p
+        user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        hwnd = user32.FindWindowW(None, CONSOLE_WINDOW_TITLE)
+        if hwnd:
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+    except Exception:
+        pass
+
+
+def _acquire_console_instance():
+    """命名互斥保证只有一个控制台；已有实例时激活它并返回 False。"""
+    global _CONSOLE_MUTEX_HANDLE
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        handle = kernel32.CreateMutexW(None, False, CONSOLE_MUTEX_NAME)
+    except Exception:
+        return True  # API 不可用时退化为原行为，不阻断启动
+    if not handle:
+        return True
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        _activate_existing_console()
+        return False
+    _CONSOLE_MUTEX_HANDLE = handle
+    return True
+
 
 def main():
     setup_logging("console")
     _set_app_user_model_id("Console")
+    if not _acquire_console_instance():
+        logging.getLogger("app").info("已有控制台实例，激活后退出")
+        return
     import webview
 
     api = Api()
     console_url = Path(os.path.join(FRONTEND_DIR, "console.html")).as_uri()
 
     console = webview.create_window(
-        "简流个性化歌词控制台",
+        CONSOLE_WINDOW_TITLE,
         console_url,
         width=825,
         height=720,
