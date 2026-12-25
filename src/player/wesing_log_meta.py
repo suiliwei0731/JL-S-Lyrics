@@ -27,12 +27,28 @@ def _norm(text):
 
 
 def _log_files():
-    """按修改时间从新到旧列出非空日志文件。"""
-    try:
-        files = [p for p in glob.glob(LOG_GLOB) if os.path.getsize(p) > 0]
-    except OSError:
-        return []
-    return sorted(files, key=lambda p: os.path.getmtime(p), reverse=True)[:3]
+    """按修改时间从新到旧列出非空日志文件；单个文件 stat 失败（正被清理）时跳过。"""
+    found = []
+    for p in glob.glob(LOG_GLOB):
+        try:
+            if os.path.getsize(p) <= 0:
+                continue
+            found.append((os.path.getmtime(p), p))
+        except OSError:
+            continue
+    found.sort(reverse=True)
+    return [p for _, p in found[:3]]
+
+
+def _log_sig(files):
+    """日志集合签名（路径 + mtime + 大小）；列出后被清理的文件跳过。"""
+    sig = []
+    for p in files:
+        try:
+            sig.append((p, os.path.getmtime(p), os.path.getsize(p)))
+        except OSError:
+            continue
+    return tuple(sig)
 
 
 def _parse_log(path):
@@ -74,7 +90,7 @@ class WeSingLogMeta:
         时返回 None，由调用方退回原有兜底，不伪造歌手。
         """
         files = _log_files()
-        sig = tuple((p, os.path.getmtime(p), os.path.getsize(p)) for p in files)
+        sig = _log_sig(files)
         if sig != self._sig:
             self._sig = sig
             self._records = []

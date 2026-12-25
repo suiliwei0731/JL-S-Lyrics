@@ -189,12 +189,21 @@ class AudioProgress:
                 "playing": self._playing,
             }
 
+    def error(self):
+        """不可用原因（如缺少音频依赖 / 未找到回环设备）；正常运行时为空字符串。"""
+        with self.lock:
+            return self._error
+
+    def _set_error(self, msg):
+        with self.lock:
+            self._error = msg
+
     # ---------- 后台循环 ----------
     def _run(self):
         try:
             np, pa, sf = _deps()
         except Exception as e:  # 缺少 numpy / soundfile / pyaudiowpatch
-            self._error = f"缺少音频依赖: {e}"
+            self._set_error(f"缺少音频依赖: {e}")
             logger.warning(self._error)
             return
         while not self._stop:
@@ -209,9 +218,13 @@ class AudioProgress:
         with pa.PyAudio() as audio:
             dev = self._pick_loopback(audio, pa, np)
             if dev is None:
+                # 只有系统根本没有回环设备才算故障；设备存在只是当前静音不算
+                msg = "" if self._has_loopback(audio) else "未找到可用的音频回环设备"
+                self._set_error(msg)
                 logger.warning("未找到可用的回环设备，2s 后重试")
                 time.sleep(2.0)
                 return
+            self._set_error("")
             rate = int(dev["defaultSampleRate"])
             channels = dev["maxInputChannels"]
             with audio.open(format=pa.paFloat32, channels=channels, rate=rate,
@@ -298,6 +311,14 @@ class AudioProgress:
         if len(data) < need:
             return None
         return np.frombuffer(data, np.float32).reshape(-1, channels)
+
+    @staticmethod
+    def _has_loopback(audio):
+        """系统是否存在任何可枚举的回环设备。"""
+        try:
+            return next(audio.get_loopback_device_info_generator(), None) is not None
+        except Exception:
+            return False
 
     @staticmethod
     def _pick_loopback(audio, pa, np):

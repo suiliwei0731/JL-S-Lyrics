@@ -1,6 +1,5 @@
 {
   "id": "falling-rain",
-  "name": "落雨",
   "api": 1,
   "size": [
     672,
@@ -9,10 +8,5 @@
   "entry": "index.html",
   "lineFeed": "current",
   "splitPer": 22,
-  "params": {},
-  "author": "官方制作",
-  "price": 0.0,
-  "style": "简约",
-  "tags": ["简约", "白色"],
-  "uploaded_at": "2026.12.22 11:30"
+  "params": {}
 }

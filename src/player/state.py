@@ -25,6 +25,22 @@ from players import get_player
 
 logger = logging.getLogger("player")
 
+# 显式声明 Win32 签名：句柄在 64 位下不能按默认 c_int 传递/返回
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_kernel32 = ctypes.windll.kernel32
+_kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+_kernel32.OpenProcess.restype = ctypes.c_void_p
+_kernel32.QueryFullProcessImageNameW.argtypes = [
+    ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p,
+    ctypes.POINTER(ctypes.c_uint32),
+]
+_kernel32.QueryFullProcessImageNameW.restype = ctypes.c_int
+_kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+_kernel32.CloseHandle.restype = ctypes.c_int
+_user32 = ctypes.windll.user32
+_user32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+_user32.GetWindowTextW.restype = ctypes.c_int
+
 TIME_RE = re.compile(r'(\d{1,2}):(\d{2})\s*/\s*(\d{1,2}):(\d{2})')
 
 # GSMTC playback_status: 4=Playing 5=Paused
@@ -53,13 +69,13 @@ def _await_op(op, timeout=8):
 
 
 def _get_proc_name(pid):
-    h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+    h = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not h:
         return ""
     name = ctypes.create_unicode_buffer(260)
-    size = ctypes.c_ulong(260)
-    ctypes.windll.kernel32.QueryFullProcessImageNameW(h, 0, name, ctypes.byref(size))
-    ctypes.windll.kernel32.CloseHandle(h)
+    size = ctypes.c_uint32(260)
+    _kernel32.QueryFullProcessImageNameW(h, 0, name, ctypes.byref(size))
+    _kernel32.CloseHandle(h)
     return name.value
 
 
@@ -74,7 +90,7 @@ def _get_window_text(win):
         hwnd = win.NativeWindowHandle
         if hwnd:
             buf = ctypes.create_unicode_buffer(512)
-            ctypes.windll.user32.GetWindowTextW(hwnd, buf, 512)
+            _user32.GetWindowTextW(hwnd, buf, 512)
             text = (buf.value or "").strip()
             if text:
                 return text
@@ -194,9 +210,8 @@ class PlayerState:
         self._uia_pos_s = 0
         self._uia_read_time = 0.0
         self._last_pos_s = 0.0  # 上次写出的位置，用于播放中「只进不退」
-        self._last_title = ""
-        self._last_artist = ""
         self._last_key = ""
+        self._restored_base = None  # 从快照恢复时的「歌名 + 歌手」身份，首拍用来核对是否同一首
         self._last_duration = 0
         self._stop = False
         self._thread = None
@@ -242,10 +257,10 @@ class PlayerState:
                 self.lines = snap.get("lines") or []
                 if self.lines:
                     self.lyric_status = "ok"
-                self._last_title = self.title
-                self._last_artist = self.artist
-                # 记下恢复曲目的身份：下次采样仍是这首歌时不重复搜歌词
+                # 记下恢复曲目的身份：下次采样仍是这首歌时不重复搜歌词。
+                # 快照不含专辑/曲目号，另存基础身份供首拍核对（见 _tick）
                 self._last_key = _track_key(self.title, self.artist)
+                self._restored_base = self._last_key
                 self._last_duration = dur
         except Exception:
             pass
@@ -265,9 +280,13 @@ class PlayerState:
     def refresh_lyrics(self, force=False):
         with self.lock:
             t, a, d = self.title, self.artist, self.duration_s
+        if not t:
+            return
         self._fetch_lyrics(t, a, d, force=force)
 
     def snapshot(self):
+        # 音频进度来源的不可用原因（如缺少音频依赖），供控制台提示
+        audio_error = self._audio.error() if self._audio is not None else ""
         with self.lock:
             if self.playing and self._uia_read_time:
                 # 有上次采样（或重启时从快照继承的位置）才按本地时钟外推。
@@ -302,6 +321,7 @@ class PlayerState:
                 "lines": self.lines,
                 "lyric_status": self.lyric_status,
                 "lyric_error": self.lyric_error,
+                "audio_error": audio_error,
             }
 
     # ---------- 后台循环 ----------
@@ -640,9 +660,18 @@ class PlayerState:
                              g_album if g_title else "",
                              g_track_no if g_title else None)
             same_track = bool(self._last_key) and key == self._last_key
+            if not same_track and self._restored_base:
+                # worker 重启恢复的快照不含专辑/曲目号：QQ / 汽水这类 GSMTC 播放器
+                # 首拍会带上完整身份，先按「歌名 + 歌手」核对，确认同一首再升级身份，
+                # 否则刚恢复的进度与歌词会被误判切歌而清空
+                if _track_key(self.title, self.artist) == self._restored_base:
+                    same_track = True
+                    self._last_key = key
             if (same_track and self._last_duration and self.duration_s
                     and abs(self.duration_s - self._last_duration) > 3):
                 same_track = False
+            if self._restored_base and (g_title or not same_track):
+                self._restored_base = None
 
             # 切歌：丢掉上一首的进度锚点与歌词，避免新歌沿用旧位置/旧歌词
             if self.title and self._last_key and not same_track:
@@ -657,8 +686,6 @@ class PlayerState:
             dur_changed = bool(self.duration_s and self.duration_s != self._last_duration)
             if self.title and (not same_track or (dur_changed and not self.lines)):
                 self._last_key = key
-                self._last_title = self.title
-                self._last_artist = self.artist
                 self._last_duration = self.duration_s
                 need_fetch = True
         if need_fetch:
@@ -683,5 +710,7 @@ class PlayerState:
                         self.lyric_error = "未找到同步歌词"
         except Exception as e:
             with self.lock:
-                self.lyric_status = "none"
-                self.lyric_error = f"搜索失败: {e}"
+                # 与成功分支同样校验曲目身份：旧歌线程的异常不能覆盖新歌的搜索状态
+                if self.title == title and self.artist == artist:
+                    self.lyric_status = "none"
+                    self.lyric_error = f"搜索失败: {e}"

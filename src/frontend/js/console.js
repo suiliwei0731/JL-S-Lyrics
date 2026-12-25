@@ -21,14 +21,17 @@ const MOCK_STATE = {
   align: 'left', triangle: true, tri_size: 26, line_gap: 14,
   lyric_mode: 'parallel', letter_rows: 1, letter_offset: 200,
   layout_zone: 'basic', motion_effect: 'star-strings',
-  // 仅浏览器预览（无 pywebview）时使用的清单；真实环境以 get_state().motion_effects 为准
+  // 仅浏览器预览（无 pywebview）时使用的清单，与 motion/catalog.json 保持一致；
+  // 真实环境以 get_state().motion_effects 为准
   motion_effects: [
-    { id: 'black-gold-dj', name: '黑金', author: '官方制作', price: 0.00, style: '复古', tags: ['复古', '金色'], uploaded_at: '2026.12.22 09:10', recommended: false },
-    { id: 'cloud-song', name: '云歌', author: '官方制作', price: 0.00, style: '朴素', tags: ['民族风', '蓝色'], uploaded_at: '2026.12.21 10:20', recommended: false },
-    { id: 'falling-rain', name: '落雨', author: '官方制作', price: 0.00, style: '简约', tags: ['简约', '白色'], uploaded_at: '2026.12.22 11:30', recommended: false },
-    { id: 'shiguang', name: '拾光', author: '官方制作', price: 0.00, style: '简约', tags: ['简约', '蓝色'], uploaded_at: '2026.12.22 12:40', recommended: false },
-    { id: 'splendid-chapter', name: '华章', author: '官方制作', price: 3.50, style: '红歌', tags: ['红歌', '红色'], uploaded_at: '2026.12.22 13:50', recommended: true },
-    { id: 'star-strings', name: '星弦', author: '官方制作', price: 0.00, style: '简约', tags: ['简约', '蓝色'], uploaded_at: '2026.12.22 14:00', recommended: false },
+    { id: 'black-gold-dj', name: '黑金', author: 'SLW_0731', price: 0.00, style: '复古', tags: ['复古', '金色'], uploaded_at: '2026.12.22 09:10', recommended: false },
+    { id: 'christmas', name: '圣诞', author: 'SLW_0731', price: 0.00, style: '复古', tags: ['圣诞', '金色', '动感'], uploaded_at: '2026.12.24 15:00', recommended: true },
+    { id: 'cloud-song', name: '云歌', author: 'SLW_0731', price: 0.00, style: '朴素', tags: ['民族风', '蓝色'], uploaded_at: '2026.12.21 10:20', recommended: false },
+    { id: 'falling-rain', name: '落雨', author: 'SLW_0731', price: 0.00, style: '简约', tags: ['简约', '白色'], uploaded_at: '2026.12.22 11:30', recommended: false },
+    { id: 'huanmai', name: '幻脉', author: 'SLW_0731', price: 0.00, style: '简约', tags: ['霓虹', '炫彩', '动感'], uploaded_at: '2026.12.23 17:20', recommended: true },
+    { id: 'shiguang', name: '拾光', author: 'SLW_0731', price: 0.00, style: '简约', tags: ['简约', '蓝色'], uploaded_at: '2026.12.22 12:40', recommended: false },
+    { id: 'splendid-chapter', name: '华章', author: 'SLW_0731', price: 0.00, style: '红歌', tags: ['红歌', '红色'], uploaded_at: '2026.12.22 13:50', recommended: true },
+    { id: 'star-strings', name: '星弦', author: 'SLW_0731', price: 0.00, style: '简约', tags: ['简约', '蓝色'], uploaded_at: '2026.12.22 14:00', recommended: false },
   ],
   prev_rows: 1, next_rows: 2, scroll_speed: 0.45, offset_ms: 0,
   bg_color: '#00ff00', bg_mode: 'green', max_chars: 22,
@@ -37,7 +40,7 @@ const MOCK_STATE = {
   skipped_version: '',
   connected: true, playing: true, title: '真的爱你', artist: 'BEYOND',
   position_ms: 5200, duration_ms: 225000, ts: 0,
-  lyric_status: 'ok', lyric_error: '', overlay_open: false,
+  lyric_status: 'ok', lyric_error: '', audio_error: '', overlay_open: false,
   lines: [
     { start_ms: 0, end_ms: 4000, text: '带出温暖永远在背后' },
     { start_ms: 4000, end_ms: 8000, text: '无法可修饰的一对手' },
@@ -50,8 +53,8 @@ const MOCK_STATE = {
 const LYRIC_API_NAMES = ['get_lyrics_dir', 'set_lyrics_dir', 'pick_lyrics_dir',
   'import_lyrics', 'pick_lyrics_files', 'open_lyrics_dir'];
 const MOCK_LYRIC_DIR = JSON.stringify({
-  dir: 'C:\\Users\\Suiliwei\\AppData\\Local\\TiktokLiveBroadcast-PersonalizedLyricsTool\\Standard\\lyrics',
-  default: 'C:\\Users\\Suiliwei\\AppData\\Local\\TiktokLiveBroadcast-PersonalizedLyricsTool\\Standard\\lyrics',
+  dir: 'C:\\Users\\<用户名>\\AppData\\Local\\TiktokLiveBroadcast-PersonalizedLyricsTool\\Standard\\lyrics',
+  default: 'C:\\Users\\<用户名>\\AppData\\Local\\TiktokLiveBroadcast-PersonalizedLyricsTool\\Standard\\lyrics',
   is_default: true, copied: [], skipped: [], conflicts: [], errors: [], paths: [],
   files: [
     { name: 'BEYOND - 真的爱你.lrc', size: 2048 },
@@ -889,8 +892,9 @@ function syncUI(s) {
   const hint = s.lyric_error || (hasLines
     ? (wordSync ? '歌词已加载（逐字）' : '歌词已加载（LRC，无逐字效果）')
     : '等待歌词…');
+  const audioErr = s.audio_error ? ' · ' + s.audio_error : '';
   $('statusText').textContent =
-    (s.connected ? pName + '窗口正常' : '未检测到' + pName) + ' · ' + hint;
+    (s.connected ? pName + '窗口正常' : '未检测到' + pName) + ' · ' + hint + audioErr;
 
   $('footTitle').textContent = s.title || '未在播放';
   $('footPlayer').textContent = pName;

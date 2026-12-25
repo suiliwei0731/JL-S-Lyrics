@@ -16,21 +16,21 @@
 | 内容 | 权威来源（路径） | 是否纳入版本库 |
 | --- | --- | --- |
 | 开发流程、必须/禁止项、验收标准 | **本文档** `docs/skin-development.md` | 是 |
-| `ctx` / `frame` 字段、时钟规则、THEME 契约、验证工具 | `src/frontend/motion/README.md` | 是 |
+| `ctx` / `frame` 字段、时钟规则、THEME 契约、自检说明 | `src/frontend/motion/README.md` | 是 |
 | 接口的实际行为（有歧义时以此为准） | `src/frontend/motion/sdk/jl-sdk.js` | 是 |
 | 配置校验的实际行为 | `src/core/config.py` 的 `_validate_effect()` | 是 |
-| 静态门禁的实际判定 | `tests/test_motion_migration.py` | 是 |
 
 ### 与忽略清单的对照
 
 上表「是否纳入版本库」指**不被 `.gitignore` 忽略、随源码同步到 GitHub**；复核命令为
-`git check-ignore -v <路径>` 与 `git ls-files <路径>`。本标准与三个 `tests/test_motion_*.py`
-均为第一阶段架构统一时新增，提交后方进入版本库，但都未被忽略。
+`git check-ignore -v <路径>` 与 `git ls-files <路径>`。
 
-当前被忽略、不随仓库分发的项目自有文档与资料：`AGENTS.md`、
+当前被忽略、不随仓库分发的项目自有文件：`AGENTS.md`、
 `.agents/skills/`、`motion-lab/`（含 `motion-lab/spike-load/S0报告.md`）、
-`docs/ui-proposal.md`、`docs/regression-checklist.md`。前三类是本机 AI 协作规范、技能与沙盒，
-后两类是 `docs/` 下的内部评审稿与本机发版人工回归清单（本地保留，不公开）。
+`docs/ui-proposal.md`、`docs/regression-checklist.md`，以及维护者本地使用的 `build/`
+（发版与安装包脚本）和 `tests/`（自动化测试）。前几类是本机 AI 协作规范、技能与沙盒，
+中间两类是 `docs/` 下的内部评审稿与本机发版人工回归清单，后两类是本地发版工具与测试脚本
+（本地保留，不公开）。
 
 **对外标准不依赖上述任何被忽略文件**；本文档已把其中与皮肤开发相关的约束自包含地写出。
 若实现与本标准冲突，以实现为准并先提出修订，不要默默复制旧皮肤的做法。
@@ -55,7 +55,7 @@ SDK 统一的是**宿主通信、数据结构、歌词拆句、播放时钟、�
 
 **基础原则：渲染技术自主。** SDK 不统一皮肤内部的渲染技术。皮肤可用 HTML/CSS、Canvas、PixiJS、
 WebGL、SVG、自定义引擎或其组合；只要遵守统一数据接口与生命周期约束，内部实现不受限制。
-现有六套皮肤分别用了 PixiJS、Canvas 缎带引擎、多图层场景等完全不同技术，就是这一原则的结果。
+现有各皮肤分别用了 PixiJS、Canvas 缎带引擎、多图层场景等完全不同技术，就是这一原则的结果。
 
 ## 2. 最小骨架
 
@@ -71,10 +71,9 @@ src/frontend/motion/
 
 `src/frontend/motion/sdk/jl-sdk.js` 是全项目唯一 SDK，**不要复制、不要修改、不要在皮肤目录内放第二份**。
 
-`build/app.spec` 已用 `datas = [(os.path.join(SRC, "frontend"), "frontend")]` 整目录打包，
-新增皮肤及其资源会自动进入安装包，无需改动构建脚本。
+打包时会把 `src/frontend/` 整目录收集进程序资源，新增皮肤及其资源会自动进入安装包，无需改动构建脚本。
 
-皮肤目录名按 `sorted()` 排序决定控制台卡片顺序；展示名取 `effect.json.name`，
+皮肤目录名按 `sorted()` 排序决定控制台卡片顺序；展示名取 `catalog.json` 的 `effects.<id>.name`（未登记时回退皮肤 id），
 卡片截图固定为 `src/frontend/img/effects/<id>.png`。
 
 ## 3. `effect.json`：页面/接口配置唯一来源
@@ -84,7 +83,6 @@ src/frontend/motion/
 | 字段 | 类型 | 规则 |
 | --- | --- | --- |
 | `id` | string | **必须等于皮肤目录名** |
-| `name` | string | 非空，控制台卡片显示名 |
 | `api` | int | 只能为 `1`（当前 SDK 接口版本） |
 | `size` | `[w, h]` | 两个正整数，窗口逻辑尺寸；须与渲染主题的尺寸一致 |
 | `entry` | string | 皮肤目录内页面相对路径，指向的文件必须存在 |
@@ -92,16 +90,15 @@ src/frontend/motion/
 | `splitPer` | int | 正整数，SDK 拆句字数 |
 | `params` | object | 透传到 `ctx.params`；`api 1` 固定写 `{}` |
 
-名称、作者、价格、风格、标签、发布时间、推荐位等**展示元数据由两份表承载**（见 3.3）：
-每套皮肤的 `effect.json` 存作者侧设置，`src/frontend/motion/catalog.json` 是工具收集表并维护「热门」推荐位；
-当前阶段卡片显示以集中表为准。
+`effect.json` **只写页面/接口配置**，不写名称、作者、价格、风格、标签、发布时间、推荐位等展示元数据：
+这些信息全部由 `src/frontend/motion/catalog.json` 承载（见 3.3），作者投稿经审核后在投稿页面填写并登记到该表。
+effect.json 里若仍出现这些字段会被忽略并记一条 `logger.warning`，不影响皮肤加载。
 
 示例：
 
 ```json
 {
   "id": "my-skin",
-  "name": "示例皮肤",
   "api": 1,
   "size": [672, 378],
   "entry": "index.html",
@@ -116,7 +113,7 @@ src/frontend/motion/
 任一不满足即**跳过该皮肤**并写 `logger.warning`，不阻塞程序启动、不进入可选列表：
 
 - 顶层必须是 JSON 对象；文件不可读 / 非法 JSON 同样跳过。
-- `id != 目录名`、`api != 1`、`name` 非非空字符串、`size` 不是两个正整数、
+- `id != 目录名`、`api != 1`、`size` 不是两个正整数、
   `splitPer` 非正整数、`params` 非对象 → 跳过。布尔值不算正整数。
 - `entry` 不得为绝对路径、盘符路径、含 `..` 段、含空段；解析后的绝对路径必须仍在皮肤目录内；
   目标文件必须存在。
@@ -124,34 +121,32 @@ src/frontend/motion/
 
 ### 3.3 展示元数据集中表 `catalog.json`
 
-控制台卡片上显示的名称、作者、售价、风格标签、发布时间与「Hot」推荐角标属于**展示元数据**，由两份表共同承载：
+控制台卡片上显示的名称、作者、售价、风格标签、发布时间与「Hot」推荐角标属于**展示元数据**，
+**唯一来源是 `src/frontend/motion/catalog.json`**：`effects.<皮肤 id>` 下记录各字段，
+作者从官网投稿经官方审核后在投稿页面填写（当前阶段人工维护）；`effect.json` 不写这些字段。
+该文件位于 `src/frontend/` 内，随安装包整目录打包，改表后重新封装发版即所有用户同步。
 
-- **每套皮肤的 `effect.json`**：作者侧设置，写 `name` / `author` / `price` / `style` / `tags` / `uploaded_at`
-  （除「热门」`recommended` 外的同名字段），方便后续做数据同步；"作者的设置" 不在皮肤里写 `recommended`。
-- **`src/frontend/motion/catalog.json`**：工具收集表，`effects.<皮肤 id>` 下记录同样字段并额外维护
-  `recommended`（热门推荐位）。该文件位于 `src/frontend/` 内，随安装包整目录打包，改表后重新封装发版即所有用户同步。
-
-当前阶段**卡片显示以 `catalog.json` 为准**（表里有该皮肤条目就整条采用）；catalog 没有该皮肤条目时，
-回退读取 `effect.json` 的同名字段。后端对两份表的字段用同一套校验规则，单字段写错只回退该字段并记 warning。
+后端对表里字段统一校验，单字段写错只回退该字段并记 warning；表里没有该皮肤条目或字段时
+按默认值处理（`name` 回退皮肤 id，`author` 为「匿名」，`price` 为 `0.0`，其余为空），不影响皮肤加载。
 
 | 字段 | 类型 | 规则 |
 | --- | --- | --- |
+| `name` | string | 可选，控制台卡片与悬浮详情显示的动效名称；缺省/非法时回退皮肤 id |
 | `author` | string | 可选，来源/作者，缺省 `"匿名"`；悬浮详情「作者」最多显示前 8 个字，超出用「…」截断 |
 | `price` | number | 可选，`0.00`–`9.99`（只有个位 + 两位小数），缺省 `0.0`；**只写数字，`0.00` 即免费，不另写「免费」字段，免费/收费由价格派生**；也接受数字字符串（如 `"3.50"`），超过 `9.99` 钳到 `9.99` 并记 warning，不会误变免费；非法值按 `0.00` 并记 warning |
 | `style` | string | 可选，`红歌` \| `简约` \| `朴素` \| `复古`；缺省 `""`，留空或写错都不参与「风格」筛选 |
 | `tags` | string[] | 可选，最多 6 项、每项 1–4 字的自由标签；空项或超过 4 字的项不显示，悬浮详情「标签」只显示前 3 个 |
 | `uploaded_at` | string | 可选，`YYYY.MM.DD HH:MM`（如 `2026.12.21 09:51`），缺省 `""`；「上传时间最新」排序用，后端派生 `upload_ts`，悬浮详情「发布时间」按同一样式显示；非法值置空并记 warning |
-| `recommended` | bool | 仅 `catalog.json` 维护（工具侧「热门」推荐位），缺省 `false`；卡片左上角显示红底白字「Hot」三角角标；「热门推荐」排序 = 热门在前，同一档位（同为热门或同为非热门）按发布时间最新排序 |
+| `recommended` | bool | 工具侧「热门」推荐位，缺省 `false`；卡片左上角显示红底白字「Hot」三角角标；「热门推荐」排序 = 热门在前，同一档位（同为热门或同为非热门）按发布时间最新排序 |
 
-> `name` 同样由两份表承载：catalog 里写了 `name` 则覆盖 `effect.json` 的 `name`（卡片与运行配置都用它），不写则沿用 `effect.json` 的 `name`。
-> `hot` 字段已停用（暂无真实热度数据），两份表里都不写；`recommended` 与发布时间承担「热门推荐」排序。
+> `hot` 字段已停用（暂无真实热度数据），表里不写；`recommended` 与发布时间承担「热门推荐」排序。
 
 ```json
 {
   "effects": {
     "my-skin": {
       "name": "示例皮肤",
-      "author": "官方制作",
+      "author": "SLW_0731",
       "price": 0.0,
       "style": "简约",
       "tags": ["民族风", "蓝色"],
@@ -162,9 +157,8 @@ src/frontend/motion/
 }
 ```
 
-- 表里没有该皮肤条目时，回退读取 `effect.json` 的同名字段（兼容旧写法），再缺省取默认值。
 - 表里单个字段写错（如 `price: -1`）只回退该字段默认值并记 `logger.warning`，**不丢整条、不影响皮肤本身加载**；
-  整个文件坏 JSON 同理，回退 `effect.json` / 默认值，不阻塞启动。
+  整个文件坏 JSON 同理，回退默认值，不阻塞启动。
 - 表按 `(路径, mtime)` 缓存，修改后下一次成功的 `get_state()` 生效。
 - 价格一律为数值，免费由 `price <= 0` 判定，不得写「免费」标签。
 
@@ -306,12 +300,12 @@ frame = {
 | R15 | 发现必须突破上述约束才能完成时**先暂停并说明原因**，不自行扩大范围 |
 | R16 | 每套皮肤迁移 / 新增后都必须单独回归，不能以「SDK 能加载」作为完成标准 |
 
-R1–R5、R7–R8 已有对应静态门禁：`tests/test_motion_migration.py`、
-`tests/test_sdk_contract.py`、`tests/test_motion_config.py`。
+R1–R5、R7–R8 是可逐项核对的硬约束；维护者本地有对应的自动化静态门禁（不随仓库分发），
+社区开发者请按第 4–6 节与第 8 节逐项自查。
 
 ## 7. 开发流程
 
-### 路径 A：本仓库内开发（AI 协作，有 `AGENTS.md` 与 `motion-lab/`）
+### 路径 A：维护者本地开发（本机有 `AGENTS.md` 与 `motion-lab/` 沙盒，均不随仓库分发）
 
 1. **沙盒先行**：新动效的素材、工作台、原型和测试产物只放 `motion-lab/`；
    未获落地许可前不得写入 `src/`、登记控制台卡片、改正式配置或打包。
@@ -323,35 +317,29 @@ R1–R5、R7–R8 已有对应静态门禁：`tests/test_motion_migration.py`、
 ### 路径 B：社区开发者（克隆仓库，直接从 `src/` 开始）
 
 1. 在 `src/frontend/motion/` 下建目录，id 用小写英文 + 连字符，且全局唯一。
-2. 写 `effect.json`（按第 3 节），确认 `id` 与目录名一致、`entry` 指向存在的页面；卡片展示元数据
-   统一加到 `src/frontend/motion/catalog.json` 的 `effects.<id>`（不写时取默认值，不影响加载）。
+2. 写 `effect.json`（按第 3 节，只写页面/接口配置，不写展示元数据），确认 `id` 与目录名一致、`entry` 指向存在的页面；
+   卡片展示元数据（名称/作者/价格/风格/标签/时间）统一加到 `src/frontend/motion/catalog.json` 的 `effects.<id>`（不写时取默认值，不影响加载）。
 3. 写 `index.html`（按第 4 节）与自有资源；引用 `../sdk/jl-sdk.js`。
 4. 写 `skin.js`（按第 5 节模板），实现自己的渲染引擎，`mount` 内建场景、`render` 消费 `frame`、
    `dispose` 清理。
 5. 出卡片截图放 `src/frontend/img/effects/<id>.png`（透明底，控制台 `.fx-card` 会给黑底）。
 6. 跑第 8 节门禁，再按第 9 节做真浮窗验收。
 
-不需要改：Python 配置注册表、控制台前端、`build/*.spec`、SDK。
+不需要改：Python 配置注册表、控制台前端、SDK。
 
 ## 8. 验收门禁
 
-提交前执行：
+有 Node.js 时先跑语法检查：
 
 ```powershell
-python -m ruff check src tests
-python -m pytest -q
-node --check src\frontend\motion\<皮肤 id>\skin.js   # 有 Node.js 时
+node --check src\frontend\motion\<皮肤 id>\skin.js
 ```
 
-静态门禁会自动检查（见 `tests/test_motion_migration.py`）：唯一 SDK、各皮肤引用顺序、
-无 `bridge.js`、生命周期三函数、`effect.json` 字段与配置值、无第二套时钟/轮询、皮肤不调用旧拆句 helper。
+再按第 4–6 节逐项自查（维护者本地另有自动化静态门禁，不随仓库分发）：
 
-> **新增皮肤必须先更新门禁清单，否则 `pytest` 直接失败。**
-> `test_all_effects_valid()` 里 `assert set(specs) == set(IDS)` 是全量集合断言，
-> 新增一个 `effect.json` 就会让扫描结果多出一项。落地时同步改
-> `tests/test_motion_migration.py` 的 `IDS` 与 `test_effect_json_matches_declared_split_and_linefeed()`
-> 的 `expect` 表（`splitPer` / `lineFeed`）。`tests/test_sdk_contract.py` 与
-> `tests/test_motion_config.py` 不按皮肤 id 枚举，无需改动。
+- 唯一 SDK、各皮肤引用顺序正确、无 `bridge.js`、生命周期三函数齐全；
+- `effect.json` 字段与配置值合法、`id` 与目录名一致、展示元数据只写 `catalog.json`；
+- 无第二套时钟 / 轮询，不二次拆句，不调用旧拆句 helper。
 
 人工 / 真浮窗验收（不可用静态检查替代）：
 
@@ -362,13 +350,13 @@ node --check src\frontend\motion\<皮肤 id>\skin.js   # 有 Node.js 时
 - 确认页面关闭 / 换肤后无残留 rAF、定时器与进程；`dispose()` 未改变正常播放时的画面。
 - 视觉对照：同状态截图与基线比对，动画相位差异（文字抗锯齿、流光、粒子、均衡器）属正常。
 
-结论按 `lyric-tool-engineering` 规范标注证据等级：**代码已确认 / 实际运行已验证 / 尚待验证**。
+结论标注证据等级：**代码已确认 / 实际运行已验证 / 尚待验证**。
 
 ## 9. 常见错误与排查
 
 | 现象 | 先查哪里 |
 | --- | --- |
-| 卡片不出现 / 名称不对 | `effect.json` 是否被校验跳过（看日志 warning）、`id` 是否等于目录名、`api` 是否为 1；`motion_specs()` 扫描结果 |
+| 卡片不出现 / 名称不对 | `effect.json` 是否被校验跳过（看日志 warning）、`id` 是否等于目录名、`api` 是否为 1；展示名取 `catalog.json` 的 `effects.<id>.name`（未登记时为皮肤 id）；`motion_specs()` 扫描结果 |
 | 卡片出现但浮窗空白 | `entry` 指向的文件是否存在、`index.html` 是否引了 SDK 且顺序正确、`skin.js` 是否定义 `window.JL_SKIN` |
 | 歌词不更新 / 位置不动 | `skin.js` 是否消费 `frame.line` / `frame.pos`；引擎是否读 `ctx.clock.position()`；不要去改时间戳 |
 | 歌词重复拆句 / 断句错乱 | 是否调用了 `splitLines()` / `split()`；`splitPer` 与 `lineFeed` 声明是否正确 |

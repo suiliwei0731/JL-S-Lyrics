@@ -178,7 +178,7 @@ def set_window_topmost(win, on):
             wintypes.UINT,
         ]
         user32.SetWindowPos.restype = wintypes.BOOL
-        hwnd = win.native.Handle.ToInt64()
+        hwnd = window_handle(win)
         insert_after = wintypes.HWND(-1 if on else -2)  # HWND_TOPMOST / HWND_NOTOPMOST
         # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
         user32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
@@ -245,9 +245,15 @@ def _apply_overlay_mode(win, click_through):
         form.TransparencyKey = Color.Empty
         form.BackColor = Color.Black
         margins = _MARGINS(-1, -1, -1, -1)
-        ctypes.windll.dwmapi.DwmExtendFrameIntoClientArea(
-            form.Handle.ToInt32(), ctypes.byref(margins)
-        )
+        dwmapi = ctypes.windll.dwmapi
+        # 显式声明签名：HWND 在 64 位下是 64 位值，按默认 c_int 传递会被截断
+        dwmapi.DwmExtendFrameIntoClientArea.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(_MARGINS),
+        ]
+        dwmapi.DwmExtendFrameIntoClientArea.restype = ctypes.c_long
+        h = form.Handle
+        hwnd = int(h.ToInt64()) if hasattr(h, "ToInt64") else int(h)
+        dwmapi.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(margins))
 
     wv = _find_webview(form)
     if wv is not None:

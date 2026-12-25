@@ -33,22 +33,31 @@ CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 STATE_PATH = os.path.join(DATA_DIR, "state.json")
 CMD_PATH = os.path.join(DATA_DIR, "cmd.json")
 WORKER_LOG = os.path.join(DATA_DIR, "worker.err.log")
+OVERLAY_LOG = os.path.join(DATA_DIR, "overlay.err.log")
 CACHE_DIR = os.path.join(DATA_DIR, "cache")
 # 自定义歌词目录默认位置（config.local_lyric_dir 为空时用它）
 LYRIC_DIR = os.path.join(DATA_DIR, "lyrics")
 
 
 def _migrate_legacy_data():
-    """已有数据目录 → 当前目录；只在新目录尚不存在时迁移一次。"""
+    """已有数据目录 → 当前目录；只在新目录尚不存在时迁移一次。
+
+    先拷到临时目录再整体改名就位：失败或中途被终止都不会留下半拷贝的
+    DATA_DIR，下次启动仍能重试迁移。
+    """
     if os.path.exists(DATA_DIR):
         return
     for src in LEGACY_DATA_DIRS:
         if not os.path.isdir(src):
             continue
+        tmp = DATA_DIR + ".migrating"
         try:
-            shutil.copytree(src, DATA_DIR)
+            if os.path.exists(tmp):
+                shutil.rmtree(tmp, ignore_errors=True)
+            shutil.copytree(src, tmp)
+            os.replace(tmp, DATA_DIR)
         except Exception:
-            pass
+            shutil.rmtree(tmp, ignore_errors=True)
         return
 
 

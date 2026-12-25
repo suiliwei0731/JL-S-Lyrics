@@ -14,10 +14,46 @@ logger = logging.getLogger("lyric")
 KRC_NAME_SUFFIX_RE = re.compile(r"-[0-9a-fA-F]{32}-\d+-\d+$")
 _local_index = {"stamp": None, "at": 0.0, "items": []}
 KUWO_LYRIC_DIR = r"C:\KwDownload\Lyric"
+_kuwo_dirs_cache = {"key": None, "at": 0.0, "dirs": []}
+
+
+def _dedupe_dirs(dirs):
+    """去重并保持顺序，只保留真实存在的目录。"""
+    seen, out = set(), []
+    for d in dirs:
+        try:
+            key = os.path.normcase(os.path.abspath(d))
+        except (OSError, ValueError):
+            continue
+        if key not in seen and os.path.isdir(d):
+            seen.add(key)
+            out.append(d)
+    return out
+
+
+def _fixed_drive_roots():
+    """本机存在的盘符根目录（用来兼容装在 D/E 等盘的客户端）。"""
+    import string
+    return [f"{c}:\\" for c in string.ascii_uppercase if os.path.isdir(f"{c}:\\")]
+
+
+def _kuwo_lyric_dirs():
+    """酷我本地歌词目录：默认目录 + 各盘符的 KwDownload\\Lyric（装在非 C 盘也能找到）。
+
+    全盘符探测按 120 秒缓存，避免每次查歌词都 stat 一轮。
+    """
+    c = _kuwo_dirs_cache
+    if c["key"] == KUWO_LYRIC_DIR and c["at"] and time.time() - c["at"] < 120:
+        return c["dirs"]
+    cands = [KUWO_LYRIC_DIR]
+    for drive in _fixed_drive_roots():
+        cands.append(os.path.join(drive, "KwDownload", "Lyric"))
+    c["key"], c["dirs"], c["at"] = KUWO_LYRIC_DIR, _dedupe_dirs(cands), time.time()
+    return c["dirs"]
 
 
 def _kuwo_available():
-    return os.path.isdir(KUWO_LYRIC_DIR)
+    return bool(_kuwo_lyric_dirs())
 
 
 def _local_kuwo_lines(title, artist, duration_s=None):
@@ -26,8 +62,11 @@ def _local_kuwo_lines(title, artist, duration_s=None):
     name = f"{artist}-{title}.lrc"
     if re.search(r'[\\/:*?"<>|\x00-\x1f]', name):
         return None
-    path = os.path.join(KUWO_LYRIC_DIR, name)
-    return read_lines(path) if os.path.isfile(path) else None
+    for dir_path in _kuwo_lyric_dirs():
+        path = os.path.join(dir_path, name)
+        if os.path.isfile(path):
+            return read_lines(path)
+    return None
 
 
 def _registry_entry_path(item):
@@ -86,20 +125,6 @@ def _registry_install_dirs(*hints):
     return found
 
 
-def _dedupe_dirs(dirs):
-    """去重并保持顺序，只保留真实存在的目录。"""
-    seen, out = set(), []
-    for d in dirs:
-        try:
-            key = os.path.normcase(os.path.abspath(d))
-        except (OSError, ValueError):
-            continue
-        if key not in seen and os.path.isdir(d):
-            seen.add(key)
-            out.append(d)
-    return out
-
-
 def _kugou_ini_lyric_dirs(inst_dirs=()):
     """从酷狗配置读歌词目录：APPDATA 的 KuGou.ini + 各安装目录里的 KuGou.ini。"""
     appdata = os.environ.get("APPDATA")
@@ -125,12 +150,6 @@ def _kugou_ini_lyric_dirs(inst_dirs=()):
             if path:
                 dirs.append(path)
     return dirs
-
-
-def _fixed_drive_roots():
-    """本机存在的盘符根目录（用来兼容装在 D/E 等盘的客户端）。"""
-    import string
-    return [f"{c}:\\" for c in string.ascii_uppercase if os.path.isdir(f"{c}:\\")]
 
 
 _kugou_dirs_cache = {"at": 0.0, "dirs": []}
@@ -214,6 +233,8 @@ def _local_krc_lines(title, artist):
             fa = _norm_key(f_artist)
             if fa == na:
                 score += 60
+            elif not fa:
+                pass  # 文件名没有歌手信息：只按歌名判定，不误加分
             elif na in fa or fa in na:
                 score += 30
             else:
@@ -330,6 +351,8 @@ def _local_qrc_lines(title, artist, duration_s=None):
             fa = _norm_key(f_artist)
             if fa == na:
                 score += 60
+            elif not fa:
+                pass  # 文件名没有歌手信息：只按歌名判定，不误加分
             elif na in fa or fa in na:
                 score += 30
             else:

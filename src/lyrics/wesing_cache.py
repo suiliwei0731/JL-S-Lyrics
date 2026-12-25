@@ -82,7 +82,13 @@ def lines_for(title, artist="", duration_s=None, mid=None):
                  if not any(s in os.path.basename(p) for s in _TRANSLIT_SUFFIX)]
     except OSError:
         return None
-    files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    def _mtime(p):
+        try:
+            return os.path.getmtime(p)
+        except OSError:
+            return -1.0  # 列出后文件被清理：排到最后，后续读取时自然跳过
+
+    files.sort(key=_mtime, reverse=True)
     key = _norm(title)
     for p in files[:20]:
         lines, meta = decode_qrc(p)

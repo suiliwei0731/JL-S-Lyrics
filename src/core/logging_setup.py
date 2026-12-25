@@ -9,7 +9,7 @@
   重定向到 worker.err.log 捕获原生崩溃栈；这里的文件日志承载结构化应用日志，
   两者不重复。
 - setup_logging 幂等：worker 在 frozen 路径（run_worker）与 dev 路径
-  （state_worker.main）都会调用一次，避免重复挂 handler。
+  （player/worker.py 的 main）都会调用一次，避免重复挂 handler。
 """
 import logging
 import os

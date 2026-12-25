@@ -16,7 +16,7 @@ import ctypes
 import threading
 from pathlib import Path
 
-from app_paths import FRONTEND_DIR, CONFIG_PATH, WORKER_LOG
+from app_paths import FRONTEND_DIR, CONFIG_PATH, OVERLAY_LOG
 
 from core import config, ipc
 from core.config import DEFAULTS
@@ -70,11 +70,9 @@ def run_overlay(parent_pid=None):
     import webview
     import faulthandler
 
-    _err_path = WORKER_LOG.replace("worker.err.log", "overlay.err.log")
     try:
-        _errf = open(_err_path, "a", encoding="utf-8")
+        _errf = open(OVERLAY_LOG, "a", encoding="utf-8")
         faulthandler.enable(_errf, all_threads=True)
-        faulthandler.signal_num = 0
     except Exception:
         pass
 
@@ -83,12 +81,20 @@ def run_overlay(parent_pid=None):
             return
         ppid = int(parent_pid)
         kernel32 = ctypes.windll.kernel32
+        # 显式声明 Win32 签名：句柄在 64 位下不能按默认 c_int 传递/返回
+        kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        kernel32.GetExitCodeProcess.restype = ctypes.c_int
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_int
         while True:
             time.sleep(2.0)
-            h = kernel32.OpenProcess(0x0400, False, ppid)
+            # PROCESS_QUERY_LIMITED_INFORMATION：与 worker 的父进程探活一致
+            h = kernel32.OpenProcess(0x1000, False, ppid)
             if not h:
                 break
-            code = ctypes.c_ulong()
+            code = ctypes.c_uint32()
             kernel32.GetExitCodeProcess(h, ctypes.byref(code))
             kernel32.CloseHandle(h)
             if code.value != 259:
@@ -107,6 +113,7 @@ def run_overlay(parent_pid=None):
     # 布局模式决定浮窗页面：基础模式是常规歌词页，动效模式是某套特效的独立页面，
     # 且窗口尺寸由该特效固定（动效模式下不随内容变化）。
     page, size = config.motion_effect_spec(cfg)
+    is_motion = page is not None
     if page is None:
         page, size = "overlay.html", (900, 300)
 
@@ -139,7 +146,7 @@ def run_overlay(parent_pid=None):
     # pywebview 在非 100% DPI 下创建出的窗口尺寸与请求值对不上（本机 150%：
     # 请求 672×378 实际得到 658×341 CSS），而运行时切换尺寸走的是显式 SetWindowPos。
     # 动效页尺寸由特效固定，这里在窗口显示后按同一路径拉齐，保证首帧就是设计尺寸。
-    if config.motion_effect_spec(cfg)[0]:
+    if is_motion:
         win.events.before_show += lambda: api._apply_overlay_size()
 
     _enable_true_transparency(win, click_through)
@@ -154,17 +161,20 @@ def run_worker():
     worker_main()
 
 
-if __name__ == "__main__":
-    if "--worker" in sys.argv:
+def dispatch(argv=None):
+    """命令行模式分派：--worker / --overlay <parent_pid> / 默认控制台。"""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--worker" in args:
         run_worker()
-    elif "--overlay" in sys.argv:
+    elif "--overlay" in args:
         parent_pid = None
-        try:
-            idx = sys.argv.index("--overlay")
-            if idx + 1 < len(sys.argv):
-                parent_pid = sys.argv[idx + 1]
-        except ValueError:
-            pass
+        idx = args.index("--overlay")
+        if idx + 1 < len(args):
+            parent_pid = args[idx + 1]
         run_overlay(parent_pid)
     else:
         main()
+
+
+if __name__ == "__main__":
+    dispatch()

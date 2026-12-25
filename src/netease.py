@@ -49,7 +49,7 @@ def _rows(sql):
             con.close()
     except sqlite3.Error:
         logger.debug("webdb.dat 读取失败", exc_info=True)
-        return []
+        return None  # 与「确实没有记录」区分，读取失败的结果不写入缓存
 
 
 def _info(json_str):
@@ -65,18 +65,45 @@ def _info(json_str):
     return name, artists
 
 
+_tracks_cache = {"stamp": None, "items": []}
+
+
+def _db_stamp(path):
+    """webdb.dat 及其 WAL 附属文件的修改指纹；文件都不存在时返回 None。"""
+    stamp = []
+    for p in (path, path + "-wal", path + "-shm"):
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        stamp.append((p, st.st_mtime_ns, st.st_size))
+    return tuple(stamp) or None
+
+
 def _tracks():
-    """候选歌曲 [(songid, 歌名, 歌手)]，最近播放的排在前面。"""
+    """候选歌曲 [(songid, 歌名, 歌手)]，最近播放的排在前面。
+
+    按 webdb.dat（含 WAL 文件）的修改指纹缓存：客户端写入后自动失效，
+    进度采样约 2 秒一轮，不需要每轮全表查询并逐条 json.loads。
+    """
+    stamp = _db_stamp(db_path())
+    if stamp is not None and _tracks_cache["stamp"] == stamp:
+        return _tracks_cache["items"]
+    hist = _rows(
+        "SELECT playtime, id, jsonStr FROM historyTracks ORDER BY playtime DESC")
+    rest = _rows("SELECT id, jsonStr FROM dbTrack")
     out = []
-    for _pt, sid, js in _rows(
-            "SELECT playtime, id, jsonStr FROM historyTracks ORDER BY playtime DESC"):
+    for _pt, sid, js in hist or []:
         parsed = _info(js)
         if parsed:
             out.append((str(sid), parsed[0], parsed[1]))
-    for sid, js in _rows("SELECT id, jsonStr FROM dbTrack"):
+    for sid, js in rest or []:
         parsed = _info(js)
         if parsed:
             out.append((str(sid), parsed[0], parsed[1]))
+    if stamp is not None and hist is not None and rest is not None:
+        _tracks_cache["stamp"] = stamp
+        _tracks_cache["items"] = out
     return out
 
 
@@ -99,7 +126,7 @@ def find_song_id(title, artist):
             fa = _norm(artists)
             if fa == na:
                 score += 60
-            elif na in fa or fa in na:
+            elif fa and (na in fa or fa in na):
                 score += 30
         if score > best_score:
             best, best_score = sid, score

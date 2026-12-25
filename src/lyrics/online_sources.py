@@ -132,13 +132,11 @@ def _pick_best(results, duration_s):
     return candidates[0]
 
 
-QQ_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-         "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
 QQ_REFERER = "https://y.qq.com/portal/player.html"
 
 
 def _qq_http_text(url):
-    req = urllib.request.Request(url, headers={"User-Agent": QQ_UA, "Referer": QQ_REFERER})
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": QQ_REFERER})
     with urllib.request.urlopen(req, timeout=15) as resp:
         return resp.read().decode("utf-8", errors="ignore")
 

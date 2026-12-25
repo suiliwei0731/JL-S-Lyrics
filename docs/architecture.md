@@ -51,8 +51,6 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 | `src/ui/overlay_api.py` | 浮窗状态聚合、鼠标模式、窗口尺寸调整、按 `layout_zone` / 动效切换页面 |
 | `src/ui/window.py` | pywebview/Win32 窗口辅助 |
 | `src/frontend/` | 页面 HTML、页面专属 CSS/JS、最小共用资源和图标；`motion/<特效>/` 是各动效自成一体的独立页面 |
-| `build/` | PyInstaller spec、NSIS 脚本、PowerShell 构建入口 |
-| `tests/` | 配置、IPC、歌词解析/匹配、播放状态、QRC 解码测试，以及 SDK 契约、动效配置与迁移静态门禁 |
 
 控制台当前不渲染歌词预览；真实歌词渲染只在浮窗页面。`frontend/css/shared.css` 和 `frontend/js/shared.js` 只保存两页真正共用的内容，页面特有的 `livePos`、主题变量和渲染逻辑不强行合并。
 
@@ -63,15 +61,15 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 当前项目未使用该路径，旧「目录必须完全自包含」的约束不再适用。
 
 动效页里公共能力（宿主数据、拆句、播放时钟、生命周期、窗口拖动）由唯一 SDK
-`frontend/motion/sdk/jl-sdk.js` 提供，每套皮肤保留自己的 `effect.json`（页面配置与作者侧展示字段）、`index.html`、`skin.js` 与原有资源；
-展示元数据集中在 `frontend/motion/catalog.json`（当前阶段卡片显示以集中表为准，无条目时回退 `effect.json`）。
+`frontend/motion/sdk/jl-sdk.js` 提供，每套皮肤保留自己的 `effect.json`（只写页面/接口配置）、`index.html`、`skin.js` 与原有资源；
+展示元数据（名称/作者/价格/风格/标签/时间/热门）只存在 `frontend/motion/catalog.json`，effect.json 不写这些字段（写了会被忽略并记 warning）。
 接口契约见 `frontend/motion/README.md`。
 
 皮肤配置不再硬编码：`core/config.py` 动态扫描各皮肤目录的 `effect.json`（稳定排序、`(id, mtime)` 缓存、
 校验跳过与默认回退），`FIELD_RULES["motion_effect"]` 的枚举随扫描结果生成；
 `overlay_api.get_state()` 用 `motion` 只下发当前皮肤配置（运行数据仍在顶层字段），
 `console_api.get_state()` 用 `motion_effects` 下发卡片清单，控制台卡片由前端按接口生成。
-六套皮肤的旧 `bridge.js` 已删除，取句、时钟、轮询、拖动全部收口到 SDK。
+各皮肤的旧 `bridge.js` 已删除，取句、时钟、轮询、拖动全部收口到 SDK。
 
 ## 3. 文件 IPC
 
@@ -116,11 +114,9 @@ UIA/COM 调用只放在 worker 进程，避免系统调用阻塞控制台。看�
 
 歌词时间戳只能由解析层生成；单句字数（超长句在显示层拆成多句）、对齐、扇形和信笺只改变显示层，不改 `start_ms`、`end_ms` 或 `words`。浮窗高度通过隐藏测量盒按真实字体和宽度测量，不能按字符数估算。
 
-## 5. 资源与构建
+## 5. 资源与版本
 
 - 源码运行：`app_paths.py` 从 `src/` 定位 `frontend/`。
-- PyInstaller：`build/app.spec` 把 `src/frontend/` 收集到程序资源目录的 `frontend/`。
-- 构建入口固定为仓库根目录的 `build/build.ps1`。
-- `dist/` 保存 onedir 程序，`release/` 保存 NSIS 安装包，两者均不提交。
-- `build/pyinstaller/` 和 `build/webview2/` 是生成或下载内容，也不提交。
-- 版本只修改 `src/_version.py`；构建脚本读取它并传给 NSIS，安装包名、快捷方式和卸载注册信息随之更新。
+- 版本号唯一来源是 `src/_version.py`；程序显示与 `pyproject.toml` 动态元数据都读取它。
+- 安装包与自动更新由维护者在本地发版工具中构建上传，构建 / 发布脚本不随仓库分发。
+- 打包时会把 `src/frontend/` 整目录收集进程序资源目录，新增皮肤与资源无需改构建脚本。

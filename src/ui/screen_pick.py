@@ -160,7 +160,21 @@ _gdi32.CreatePen.restype = ctypes.c_void_p
 _gdi32.GetStockObject.argtypes = [ctypes.c_int]
 _gdi32.GetStockObject.restype = ctypes.c_void_p
 _gdi32.Rectangle.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
-_gdi32.Rectangle.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+_user32.LoadCursorW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+_user32.LoadCursorW.restype = ctypes.c_void_p
+_user32.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASSW)]
+_user32.RegisterClassW.restype = wt.WORD
+_user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+_user32.GetSystemMetrics.restype = ctypes.c_int
+_user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+_user32.GetAsyncKeyState.restype = ctypes.c_short
+_user32.PostQuitMessage.argtypes = [ctypes.c_int]
+_user32.SetProcessDPIAware.restype = wt.BOOL
+try:
+    _user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    _user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+except AttributeError:
+    pass
 
 _wndproc_ref = None
 _class_hit = "JLScreenPickHit"
@@ -189,6 +203,8 @@ def _hex_to_rgb(hex_color):
 
 def _create_mark_dib():
     hdc = _gdi32.CreateCompatibleDC(0)
+    if not hdc:
+        return None
     bmi = _BITMAPINFOHEADER()
     bmi.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
     bmi.biWidth = _MARK_W
@@ -199,8 +215,26 @@ def _create_mark_dib():
     bits = ctypes.c_void_p()
     dib = _gdi32.CreateDIBSection(hdc, ctypes.byref(bmi), _DIB_RGB_COLORS,
                                   ctypes.byref(bits), None, 0)
-    _gdi32.SelectObject(hdc, dib)
-    return hdc, dib, bits.value
+    if not dib:
+        _gdi32.DeleteDC(hdc)
+        return None
+    old = _gdi32.SelectObject(hdc, dib)
+    return hdc, dib, bits.value, old
+
+
+def _release_mark_dib(dib):
+    """释放 _create_mark_dib 创建的位图与内存 DC，避免每次取色泄漏 GDI 对象。"""
+    try:
+        hdc, hbmp, _bits, old = dib
+    except (TypeError, ValueError):
+        return
+    try:
+        if old:
+            _gdi32.SelectObject(hdc, old)
+        _gdi32.DeleteObject(hbmp)
+        _gdi32.DeleteDC(hdc)
+    except Exception:
+        pass
 
 
 def _brush(color):
@@ -224,8 +258,9 @@ def _draw_mark(hdc, cursor_local, hex_color):
     b = _brush(_rgb(r, g, bl))
     old = _gdi32.SelectObject(hdc, b)
     _gdi32.Rectangle(hdc, cx, cy, cx + size, cy + size)
-    _gdi32.DeleteObject(b)
+    # 仍被选入 DC 的对象删除会静默失败并泄漏：先还原旧对象再删
     _gdi32.SelectObject(hdc, old)
+    _gdi32.DeleteObject(b)
 
     # 描边不能带填充刷子，否则会把色块盖成白色
     null_brush = _gdi32.GetStockObject(_NULL_BRUSH)
@@ -234,8 +269,8 @@ def _draw_mark(hdc, cursor_local, hex_color):
     old_brush = _gdi32.SelectObject(hdc, null_brush)
     _gdi32.Rectangle(hdc, cx, cy, cx + size, cy + size)
     _gdi32.SelectObject(hdc, old_brush)
-    _gdi32.DeleteObject(pen)
     _gdi32.SelectObject(hdc, old_pen)
+    _gdi32.DeleteObject(pen)
 
 
 def _alpha_from_pixels(bits):
@@ -294,7 +329,7 @@ def _register_classes():
 def _update_preview(cursor_x, cursor_y):
     """刷新吸管与色卡：跟随光标、实时取色。"""
     state = _state
-    if state.get("done") or not state.get("mark"):
+    if state.get("done") or not state.get("mark") or not state.get("dib"):
         return
     now = time.time()
     if now - state.get("painted", 0) < 0.03:
@@ -308,7 +343,7 @@ def _update_preview(cursor_x, cursor_y):
     ox = max(vx, min(cursor_x - _TIP_X, vx + vw - _MARK_W))
     oy = max(vy, min(cursor_y - _TIP_Y, vy + vh - _MARK_H))
 
-    hdc, dib, bits = state["dib"]
+    hdc, _dib, bits, _old = state["dib"]
     ctypes.memset(bits, 0, _MARK_W * _MARK_H * 4)
     _draw_mark(hdc, (cursor_x - ox, cursor_y - oy), hex_color)
     _alpha_from_pixels(bits)
@@ -360,7 +395,9 @@ def pick_screen_color(timeout=30.0):
     _state["hit"] = hit
     _state["mark"] = mark
     if mark:
-        _state["dib"] = _create_mark_dib()
+        dib = _create_mark_dib()
+        if dib:
+            _state["dib"] = dib
         _user32.SetWindowPos(mark, _HWND_TOPMOST, 0, 0, 0, 0, _SWP_NOSIZE | _SWP_NOACTIVATE)
         _user32.ShowWindow(mark, _SW_SHOWNOACTIVATE)
 
@@ -382,4 +419,7 @@ def pick_screen_color(timeout=30.0):
             _user32.DestroyWindow(hit)
         if mark and _user32.IsWindow(mark):
             _user32.DestroyWindow(mark)
+        dib = _state.pop("dib", None)
+        if dib:
+            _release_mark_dib(dib)
     return _state.get("hex")

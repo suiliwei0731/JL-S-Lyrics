@@ -79,7 +79,7 @@
     stage.style.setProperty('--fan-pad-left', padLeft + 'px');
     stage.style.setProperty('--fan-pad-right', padRight + 'px');
     stage.classList.toggle('hide-tri', !s.triangle);
-    stage.style.setProperty('--font', '"' + s.font_family + '", "' + s.font_family + '", sans-serif');
+    stage.style.setProperty('--font', '"' + s.font_family + '", sans-serif');
     stage.style.setProperty('--cur-color', s.cur_color);
     stage.style.setProperty('--cur-size', s.cur_size + 'px');
     stage.style.setProperty('--other-color', s.other_color);
@@ -316,7 +316,7 @@
     const center = s.align === 'center';
     const idx = lastIdx;
     const pairBase = idx - (((idx % 2) + 2) % 2);
-    if (s.vertical) return; // The complete second column (including its marker) drops as a unit.
+    if (s.vertical) return; // 竖版第二列（含标记）整体错位，不做逐行偏移
     const on = rows2;
     const step = Math.max(0, Math.min(600, Number(s.letter_offset) || 0));
     const sign = s.align === 'right' ? -1 : 1;
@@ -662,8 +662,6 @@
     list.style.transform = scrollTransform(s, target);
     setTimeout(() => { list.style.transition = ''; }, 160);
   }
-
-  function placeTriangle(idx) {}
 
   /* ==========================================================
    * 窗口尺寸 = 可见行的实际高度 + 顶部/底部留白
@@ -1303,7 +1301,6 @@
   }
 
   // 影响行高的配置：任一变化都要重新排字号并重新定位滚动目标
-  // 影响行高的配置：任一变化都要重新排字号并重新定位滚动目标
   function layoutSig(s) {
     return [s.cur_size, s.other_size, s.line_gap, s.max_chars,
             s.font_family, s.tri_size, s.triangle ? 1 : 0,
@@ -1380,7 +1377,6 @@
       else if (s.lyric_status === 'none') msg = (s.lyric_error || '暂无歌词');
       else msg = '等待播放...';
       showHint(s, msg);
-      placeTriangle(-1);
       return;
     }
     const pos = livePos(s);
@@ -1415,7 +1411,6 @@
       scrollDirty = false;
       applyScroll(idx, prev, true);
     }
-    placeTriangle(idx);
     scheduleFit(s, idx, prev, next);
   }
 
@@ -1448,7 +1443,6 @@
   let lastResizeFix = 0;
   let lastWinW = window.innerWidth;
   window.addEventListener('resize', () => {
-    placeTriangle(lastIdx);
     if (window.innerWidth !== lastWinW) {
       lastWinW = window.innerWidth;
       scrollDirty = !stateCache || !stateCache.vertical;

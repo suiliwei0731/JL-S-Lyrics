@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import threading
+from ctypes import wintypes
 from pathlib import Path
 
 from app_paths import FRONTEND_DIR, STATE_PATH
@@ -57,7 +58,8 @@ class OverlayApi:
         out = {}
         saved = config.read_config_snapshot()
         if saved is not None and isinstance(saved, dict):
-            self._cfg = saved  # 读取失败时沿用上次配置，不能回退默认值造成闪烁
+            # 补齐默认值：残缺的 config.json 不能把未写字段变成空，造成误切模式/丢置顶
+            self._cfg = {**DEFAULTS, **saved}  # 读取失败时沿用上次配置，不能回退默认值造成闪烁
         out.update(self._cfg)
         out = config.derive_display_state(out)  # 行型派生与控制台共用同一规则
         state = ipc.read_json(STATE_PATH)
@@ -196,12 +198,20 @@ class OverlayApi:
         scale = form._scale or 1
         width = int(round(self._last_w * scale))
         height = int(round(self._last_h * scale))
+        user32 = ctypes.windll.user32
+        # 显式声明 Win32 签名：HWND 在 64 位下不能按默认 c_int 传递
+        user32.SetWindowPos.argtypes = [
+            wintypes.HWND, wintypes.HWND,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            wintypes.UINT,
+        ]
+        user32.SetWindowPos.restype = wintypes.BOOL
         if keep_right and width != form.Width:
-            ctypes.windll.user32.SetWindowPos(
+            user32.SetWindowPos(
                 form.Handle.ToInt64(), None, form.Right - width, form.Top, width, height, 0x0014
             )
             return
         # SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
-        ctypes.windll.user32.SetWindowPos(
+        user32.SetWindowPos(
             form.Handle.ToInt64(), None, 0, 0, width, height, 0x0016
         )

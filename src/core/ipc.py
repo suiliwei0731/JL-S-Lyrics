@@ -12,6 +12,7 @@
 """
 import json
 import os
+import threading
 import time
 
 
@@ -31,7 +32,8 @@ def atomic_write_json(path, data, retries=10, retry_delay=0.02, indent=None):
     重试到读取结束即可；重试耗尽则删除临时文件，避免留下垃圾。
     成功返回 True，失败（含异常）返回 False，调用方无需再包 try/except。
     """
-    tmp = str(path) + ".tmp"
+    # 临时文件名带 pid + 线程号：同版本多实例/多线程同时写同一路径时互不覆盖
+    tmp = "%s.%d.%d.tmp" % (path, os.getpid(), threading.get_ident())
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=indent)

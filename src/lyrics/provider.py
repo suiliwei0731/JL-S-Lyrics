@@ -7,6 +7,7 @@ import re
 import time
 
 from app_paths import CACHE_DIR
+from core import ipc
 from lyrics import custom_dir, soda_cache, wesing_cache
 from lyrics.local_sources import (
     _kugou_lyric_dirs, _kuwo_available, _local_krc_lines, _local_kuwo_lines,
@@ -20,6 +21,9 @@ from lyrics.parsing import parse_lrc
 from players import get_player
 
 logger = logging.getLogger("lyric")
+
+# 内存缓存上限：worker 长期运行时不无界增长（超出后丢弃最早的条目）
+_MAX_CACHE = 128
 
 # 本地歌词缓存：id -> (取词函数, source 标签, 目录探测函数)
 _LOCAL_SOURCES = {
@@ -53,6 +57,16 @@ class LyricProvider:
         self._artist_by_title = {}  # title -> 反查到的歌手
         self._waited = set()  # 已为本地歌词等待过的 key，避免每次重试都空等
 
+    def _remember(self, key, value):
+        self._cache[key] = value
+        while len(self._cache) > _MAX_CACHE:
+            self._cache.pop(next(iter(self._cache)))
+
+    def _remember_artist(self, title, artist):
+        self._artist_by_title[title] = artist
+        while len(self._artist_by_title) > _MAX_CACHE:
+            self._artist_by_title.pop(next(iter(self._artist_by_title)))
+
     def get(self, title, artist, duration_s=None, force_refresh=False, prefer=None):
         """返回 lines 列表；无歌词返回 []。
 
@@ -85,17 +99,19 @@ class LyricProvider:
         #    命中即用，避免被旧的在线/本地缓存挡住。
         custom = custom_dir.lines_for(title, artist, duration_s)
         if custom and any(ln.get("text") for ln in custom):
-            self._cache[key] = custom
+            self._remember(key, custom)
             return custom
 
         # 本地缓存已是「本地优先」播放器能拿到的最强结果，直接复用；
         # 「在线优先」的播放器（如历史上配置过的）也直接复用任意缓存，避免每次重跑在线接口。
         if cached is not None and (cached_source.endswith("-local")
                                    or not plan["lyric_local_first"]):
-            self._cache[key] = cached
+            self._remember(key, cached)
             return cached
 
         wait_s = 0.0 if key in self._waited else plan["lyric_local_wait_s"]
+        if len(self._waited) >= _MAX_CACHE * 4:
+            self._waited.clear()
         self._waited.add(key)
 
         had_artist = bool(artist)
@@ -103,7 +119,7 @@ class LyricProvider:
             # 缓存来自在线（整行 LRC）：播放器可能刚把本地歌词下载完，先给本地一次机会
             lines, source = self._local_chain(plan, title, artist, duration_s, wait_s)
             if not lines:
-                self._cache[key] = cached
+                self._remember(key, cached)
                 return cached
         else:
             # 1) 先用媒体信息里的歌手查：按注册表线路走本地 / 在线 → lrclib
@@ -113,21 +129,18 @@ class LyricProvider:
         if not lines and had_artist:
             resolved = self._artist_by_title.get(title) or _resolve_artist(title, duration_s)
             if resolved and resolved != artist:
-                self._artist_by_title[title] = resolved
+                self._remember_artist(title, resolved)
                 logger.info("按歌名反查到 %r，重试 %s", resolved, title)
                 lines, source = self._attempt(title, resolved, duration_s, prefer, 0.0)
 
         if lines:
-            try:
-                with open(cp, "w", encoding="utf-8") as f:
-                    json.dump({"v": 3, "lines": lines, "source": source,
-                               "fetched_at": int(time.time())}, f, ensure_ascii=False)
-            except Exception:
-                pass
-            self._cache[key] = lines
+            # 磁盘缓存必须原子写：避免崩溃/并发读到半截 JSON
+            ipc.atomic_write_json(cp, {"v": 3, "lines": lines, "source": source,
+                                       "fetched_at": int(time.time())})
+            self._remember(key, lines)
             return lines
 
-        self._cache[key] = None
+        self._remember(key, None)
         return []
 
     def _local_lines(self, lid, title, artist, duration_s, wait_s=0.0):
@@ -176,7 +189,7 @@ class LyricProvider:
         if not artist:
             resolved = self._artist_by_title.get(title) or _resolve_artist(title, duration_s)
             if resolved:
-                self._artist_by_title[title] = resolved
+                self._remember_artist(title, resolved)
                 logger.info("歌手缺失，按歌名反查到 %r：%s", resolved, title)
                 artist = resolved
 
@@ -202,7 +215,3 @@ class LyricProvider:
         except Exception:
             logger.exception("lrclib 搜索失败 %s - %s", artist, title)
         return None, ""
-
-    def resolved_artist(self, title):
-        """返回按歌名反查到的歌手（供界面展示）。"""
-        return self._artist_by_title.get(title, "")

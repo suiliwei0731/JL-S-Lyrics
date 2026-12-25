@@ -24,7 +24,7 @@ _XOR_TABLE = bytes(b ^ 0xA3 for b in range(256))
 
 _lock = threading.Lock()
 _cache = {"sid": None, "stamp": None, "wav": None, "dir": None}
-_com_ready = False
+_com_local = threading.local()
 
 
 @atexit.register
@@ -110,15 +110,14 @@ def _transcode(uc_path):
 
 
 def _ensure_com():
-    """WinRT 调用要求所在线程已初始化 COM；回环采集线程由这里补上。"""
-    global _com_ready
-    if _com_ready:
+    """WinRT 调用要求所在线程已初始化 COM；每个线程补一次（COM 套间是按线程的）。"""
+    if getattr(_com_local, "ready", False):
         return
     try:
         ctypes.windll.ole32.CoInitializeEx(None, 2)  # APARTMENTTHREADED
     except Exception:
         pass
-    _com_ready = True
+    _com_local.ready = True
 
 
 def _await(op, timeout=20):

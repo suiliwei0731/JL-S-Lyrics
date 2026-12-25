@@ -8,10 +8,10 @@
 - clamp：按字段规则规范化单个值（供 setter 调用）
 - rows_locked / derive_display_state：行型派生规则的唯一实现，
   控制台与浮窗的 get_state 都必须经过这里，保证两边显示规则一致
-- motion_specs：从 frontend/motion/<id>/effect.json 动态扫描皮肤配置（(id, mtime) 缓存），
-  是皮肤 ID / 名称 / 尺寸 / 拆句参数的唯一来源；控制台卡片的展示元数据（作者/价格/风格/
-  标签/发布时间/推荐位）集中在 frontend/motion/catalog.json，按 (路径, mtime) 缓存，
-  表里没有的皮肤回退到 effect.json 同名字段（兼容旧写法）
+- motion_specs：从 frontend/motion/<id>/effect.json 动态扫描皮肤的页面/接口配置（(id, mtime) 缓存），
+  是皮肤 ID / 尺寸 / 拆句 / 入口的唯一来源；控制台卡片的展示元数据（名称/作者/价格/风格/
+  标签/发布时间/推荐位）只来自 frontend/motion/catalog.json，按 (路径, mtime) 缓存，
+  effect.json 不承载展示元数据（写了会被忽略并记 warning），表里未登记的皮肤按默认值处理
 """
 import json
 import logging
@@ -63,11 +63,13 @@ DEFAULTS = {
 # 动效皮肤配置：页面/接口配置的唯一声明来源是每套皮肤目录里的 effect.json，由 motion_specs() 动态扫描。
 # 内部结构至少含 id / name / page / size / entry / lineFeed / splitPer / params / api。
 # 缓存键 (id, mtime)：mtime 变化即重新读取并校验；扫描顺序按目录名排序，保证稳定。
-# 控制台卡片展示元数据（name/author/price/style/tags/uploaded_at/recommended）集中在
-# MOTION_DIR/catalog.json（随 frontend 整目录打包），改表即改线上展示，不必逐个改皮肤。
+# 控制台卡片展示元数据（name/author/price/style/tags/uploaded_at/recommended）只在
+# MOTION_DIR/catalog.json（随 frontend 整目录打包），改表即改线上展示；effect.json 只写页面/接口配置。
 MOTION_DIR = os.path.join(FRONTEND_DIR, "motion")
 MOTION_CATALOG_NAME = "catalog.json"
 DEFAULT_MOTION_EFFECT = "star-strings"
+# 展示元数据字段：只允许写在 catalog.json，effect.json 里出现会被忽略并记 warning
+_MOTION_META_FIELDS = ("name", "author", "price", "style", "tags", "uploaded_at", "recommended")
 _MOTION_LINE_FEEDS = ("current", "pair", "words")
 # 皮肤风格标签（控制台「风格」筛选的选项来源）
 _MOTION_STYLES = ("红歌", "简约", "朴素", "复古")
@@ -137,7 +139,7 @@ def _parse_effect_meta(data, label):
     """校验并清洗控制台卡片展示元数据，返回 meta dict。
 
     单个字段写错只回退该字段默认值并记 warning，不丢整条、不阻塞皮肤加载：
-    - name 可选，控制台卡片显示的动效名称；缺省/非法时不覆盖 effect.json 的 name（返回 None 表示沿用）
+    - name 可选，控制台卡片显示的动效名称；缺省/非法时返回 None（由皮肤 id 兜底）
     - author 缺省/非法 -> 「匿名」
     - price 只写数字（数字字符串也接受），0.00–9.99（个位 + 两位小数，保留两位小数）；
       0 即免费，写超 9.99 钳到 9.99 并记日志，不会掉成 0.00 变免费
@@ -156,7 +158,7 @@ def _parse_effect_meta(data, label):
 
     name = data.get("name")
     if name is None:
-        name = None  # 不写 name 时沿用 effect.json 的 name
+        name = None  # 不写 name 时由皮肤 id 兜底
     elif not isinstance(name, str) or not name.strip():
         warn_field("name", "须为非空字符串")
         name = None
@@ -241,9 +243,6 @@ def _validate_effect(data, skin_id, path):
         return reject(f"id 与目录名不一致（{data.get('id')!r} != {skin_id!r}）")
     if not _positive_int(data.get("api")) or data["api"] != 1:
         return reject("api 必须为 1")
-    name = data.get("name")
-    if not isinstance(name, str) or not name.strip():
-        return reject("name 缺失或非字符串")
     size = data.get("size")
     if not (isinstance(size, (list, tuple)) and len(size) == 2
             and all(_positive_int(v) for v in size)):
@@ -269,19 +268,23 @@ def _validate_effect(data, skin_id, path):
     if not isinstance(data.get("params"), dict):
         return reject("params 必须是对象")
 
-    # 展示元数据以 catalog.json 为准；这里校验 effect.json 的同名字段作为兼容回退。
-    meta = _parse_effect_meta(data, path)
+    # 展示元数据只来自 catalog.json；effect.json 里出现的展示字段一律忽略并提醒
+    legacy = [key for key in _MOTION_META_FIELDS if key in data]
+    if legacy:
+        logger.warning("展示元数据字段 %s 不再写在 effect.json（%s），已忽略；请维护在 catalog.json 的 effects.%s",
+                       "/".join(legacy), path, skin_id)
+    meta = _parse_effect_meta({}, path)
 
     return {
+        **meta,
         "id": skin_id,
-        "name": name,
+        "name": skin_id,  # 展示名只来自 catalog.json，未登记时回退为皮肤 id
         "api": 1,
         "size": (int(size[0]), int(size[1])),
         "entry": norm,
         "lineFeed": data["lineFeed"],
         "splitPer": int(data["splitPer"]),
         "params": dict(data["params"]),
-        **meta,
         "page": f"motion/{skin_id}/{norm}",
     }
 
@@ -289,7 +292,7 @@ def _validate_effect(data, skin_id, path):
 def _load_motion_catalog():
     """读取展示元数据集中表 catalog.json，按 (路径, mtime) 缓存，返回 {id: meta}。
 
-    文件缺失 / 解析失败 / 条目无效时记日志并忽略该条，由 effect.json 同名字段或默认值兜底，
+    文件缺失 / 解析失败 / 条目无效时记日志并忽略该条，由默认展示值兜底（名称回退皮肤 id），
     不影响皮肤本身的加载。
     """
     path = os.path.join(MOTION_DIR, MOTION_CATALOG_NAME)
@@ -305,11 +308,11 @@ def _load_motion_catalog():
         with open(path, encoding="utf-8") as fh:
             raw = json.load(fh)
     except (OSError, ValueError, UnicodeError) as exc:
-        logger.warning("展示元数据表 %s 无法读取或解析（%s），回退到 effect.json 字段", path, exc)
+        logger.warning("展示元数据表 %s 无法读取或解析（%s），回退到默认展示值", path, exc)
     else:
         entries = raw.get("effects") if isinstance(raw, dict) else None
         if not isinstance(entries, dict):
-            logger.warning("展示元数据表 %s 缺少 effects 对象，回退到 effect.json 字段", path)
+            logger.warning("展示元数据表 %s 缺少 effects 对象，回退到默认展示值", path)
         else:
             for skin_id, entry in entries.items():
                 if not isinstance(skin_id, str) or skin_id.startswith("_"):
@@ -346,8 +349,8 @@ def _read_effect(path, skin_id, mtime):
 def motion_specs():
     """扫描全部皮肤目录，返回 {id: spec}（仅有效皮肤，按目录名稳定排序）。
 
-    展示元数据以 catalog.json 为准：表中有该皮肤条目时整条覆盖，没有则沿用
-    effect.json 的兼容字段（再缺省取默认值）。
+    展示元数据只来自 catalog.json：表中有该皮肤条目时整条覆盖，没有则用默认值
+    （名称回退皮肤 id）。
     """
     global _MOTION_EMPTY_WARNED
     specs = {}
@@ -370,7 +373,7 @@ def motion_specs():
         if spec:
             meta = catalog.get(name)
             if meta:
-                # name 为 None 表示 catalog 没写名称，沿用 effect.json 的 name
+                # name 为 None 表示 catalog 没写名称，保留皮肤 id 兜底
                 spec = {**spec, **{k: v for k, v in meta.items() if v is not None}}
             specs[name] = spec
     if not specs and not _MOTION_EMPTY_WARNED:

@@ -23,7 +23,7 @@ logger = logging.getLogger("lyric")
 CONTENT_TAG = b"\xa7content"   # 字段名 \xa7content，其后是长度前缀的字符串值
 WINDOW = 12000                 # 歌名/歌手与歌词块允许的字节距离
 
-_cache = {"stamp": None, "at": 0.0, "blocks": [], "data": b""}
+_cache = {"stamp": None, "at": 0.0, "entries": []}
 
 
 def db_path():
@@ -46,10 +46,16 @@ def _read_str(data, pos):
     if 0xA0 <= t <= 0xBF:            # 短字符串：长度在低 5 位
         n, hdr = t & 0x1F, 1
     elif t == 0xD9:                  # 中等：1 字节长度
+        if pos + 1 >= len(data):
+            return None
         n, hdr = data[pos + 1], 2
     elif t == 0xDA:                  # 长：2 字节大端长度
+        if pos + 2 >= len(data):
+            return None
         n, hdr = (data[pos + 1] << 8) | data[pos + 2], 3
     elif t == 0xDB:                  # 更长：3 字节大端长度
+        if pos + 3 >= len(data):
+            return None
         n, hdr = (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3], 4
     else:
         return None
@@ -79,40 +85,45 @@ def _find_blocks(data):
     return blocks
 
 
-def _load():
-    """读取 entries.db，按 mtime 缓存（块列表 + 原始字节）。"""
+def _load_entries():
+    """读取 entries.db，按 mtime 缓存每个歌词块及其前后窗口（不保留整份文件字节）。
+
+    返回 [(field_start, lo, seg, value_bytes)]，seg = data[lo:hi] 仅供匹配歌名/歌手与
+    计算距离，窗口之外的元数据不留在内存里。
+    """
     p = db_path()
     try:
         stamp = (p, os.path.getmtime(p))
     except OSError:
-        return [], b""
+        return []
     c = _cache
     if c["stamp"] == stamp and time.time() - c["at"] < 30:
-        return c["blocks"], c["data"]
+        return c["entries"]
     try:
         with open(p, "rb") as f:
             data = f.read()
     except OSError:
-        return [], b""
-    blocks = _find_blocks(data)
-    c["stamp"], c["at"], c["blocks"], c["data"] = stamp, time.time(), blocks, data
-    return blocks, data
+        return []
+    entries = []
+    for start, end, val in _find_blocks(data):
+        lo, hi = max(0, start - WINDOW), end + WINDOW
+        entries.append((start, lo, data[lo:hi], val))
+    c["stamp"], c["at"], c["entries"] = stamp, time.time(), entries
+    return entries
 
 
 def lines_for(title, artist, duration_s=None):
     """按歌名/歌手从汽水缓存取歌词；没有匹配返回 None。"""
     if not title:
         return None
-    blocks, data = _load()
-    if not blocks or not data:
+    entries = _load_entries()
+    if not entries:
         return None
 
     tb = title.encode("utf-8")
     ab = artist.encode("utf-8") if artist else b""
-    best = None  # (score, distance, value)
-    for start, end, val in blocks:
-        lo, hi = max(0, start - WINDOW), end + WINDOW
-        seg = data[lo:hi]
+    best = None  # (score, -distance, value)
+    for start, lo, seg, val in entries:
         tpos = seg.find(tb)
         if tpos < 0:
             continue

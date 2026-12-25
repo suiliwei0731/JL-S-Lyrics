@@ -19,6 +19,7 @@ from app_paths import (
     DATA_DIR,
     IS_FROZEN,
     LYRIC_DIR,
+    OVERLAY_LOG,
     STATE_PATH,
     WORKER_LOG,
 )
@@ -91,6 +92,9 @@ class Api:
         # 更新包下载进度：state = idle / downloading / ready / error
         self._update = {"state": "idle", "percent": 0, "error": ""}
         self._update_lock = threading.Lock()
+        # 皮肤卡片清单的短 TTL 缓存（get_state 每 300ms 轮询一次）
+        self._effects_at = 0.0
+        self._effects_cache = []
         self._spawn_worker()
         threading.Thread(target=self._watchdog, daemon=True).start()
         atexit.register(self._kill_worker)
@@ -112,6 +116,13 @@ class Api:
     def _set(self, key, value):
         with self.lock:
             self.cfg[key] = value
+        self._save_config()
+        return "ok"
+
+    def _set_many(self, values):
+        """多个字段一次写盘，避免组合设置时写出中间态。"""
+        with self.lock:
+            self.cfg.update(values)
         self._save_config()
         return "ok"
 
@@ -137,8 +148,16 @@ class Api:
         )
         out["version"] = VERSION
         # 控制台卡片清单来自同一份 effect.json 扫描结果，不再由前端硬编码
-        out["motion_effects"] = config.motion_effects_list()
+        out["motion_effects"] = self._motion_effects()
         return json.dumps(out, ensure_ascii=False)
+
+    def _motion_effects(self):
+        """皮肤卡片清单按 2s 缓存：避免 get_state 轮询时反复全量扫描皮肤目录。"""
+        now = time.monotonic()
+        if not self._effects_at or now - self._effects_at > 2.0:
+            self._effects_cache = config.motion_effects_list()
+            self._effects_at = now
+        return self._effects_cache
 
     def begin_drag(self):
         """开始拖动控制台窗口：由 Python 侧跟随鼠标，避免 pywebview JS 拖拽传错坐标。"""
@@ -183,11 +202,8 @@ class Api:
         # 先停掉旧播放器的采集进程，再清状态，避免它在清空后又写回旧歌名
         self._kill_worker()
         self._last_state = {}
-        try:
-            with open(self.state_path, "w", encoding="utf-8") as f:
-                json.dump({}, f)
-        except Exception:
-            pass
+        # 清空旧状态同样走原子写，避免轮询方读到半截 JSON
+        ipc.atomic_write_json(self.state_path, {})
         self._spawn_worker()
         return "ok"
 
@@ -205,18 +221,6 @@ class Api:
 
     def set_other_size(self, v):
         return self._set_clamped("other_size", v)
-
-    def set_align(self, a):
-        return self._set_clamped("align", a)
-
-    def set_lyric_mode(self, m):
-        if config.clamp("lyric_mode", m) is not None:
-            self._set("lyric_mode", m)
-            # 信笺模式只显示当前句：已播/预备行固定为 0
-            if m == "letter":
-                self._set("prev_rows", 0)
-                self._set("next_rows", 0)
-        return "ok"
 
     def set_triangle(self, on):
         return self._set_clamped("triangle", on)
@@ -276,16 +280,6 @@ class Api:
     def set_scroll_anim(self, on):
         return self._set_clamped("scroll_anim", on)
 
-    def set_letter_rows(self, v):
-        rows = config.clamp("letter_rows", v)
-        if rows is None:
-            return "ok"
-        # 双行时上下句必须为 0（各模式通用）
-        if rows == 2:
-            self._set("prev_rows", 0)
-            self._set("next_rows", 0)
-        return self._set("letter_rows", rows)
-
     def set_letter_offset(self, v):
         return self._set_clamped("letter_offset", v)
 
@@ -294,14 +288,12 @@ class Api:
         if not m:
             return "ok"
         mode, align, rows = m
-        self._set("lyric_mode", mode)
-        self._set("align", align)
-        self._set("letter_rows", rows)
+        values = {"lyric_mode": mode, "align": align, "letter_rows": rows}
         # 双行 / 信笺固定只看当前句对，已播/预备行置 0
         if rows == 2 or mode == "letter":
-            self._set("prev_rows", 0)
-            self._set("next_rows", 0)
-        return "ok"
+            values["prev_rows"] = 0
+            values["next_rows"] = 0
+        return self._set_many(values)
 
     def set_layout_zone(self, zone):
         """布局页的模式选择（基础 / 动效），越界值由字段规则拒绝。"""
@@ -357,8 +349,15 @@ class Api:
                     "--overlay",
                     str(os.getpid()),
                 ]
+            # 旧浮窗可能已自行退出，重新拉起前先关掉上一次的日志句柄
+            if self._overlay_errf:
+                try:
+                    self._overlay_errf.close()
+                except Exception:
+                    pass
+                self._overlay_errf = None
             errf = open(
-                WORKER_LOG.replace("worker.err.log", "overlay.err.log"),
+                OVERLAY_LOG,
                 "a",
                 encoding="utf-8",
             )
@@ -482,15 +481,16 @@ class Api:
             return json.dumps(self._update, ensure_ascii=False)
 
     def _download_update(self, url):
+        part = None
         try:
             os.makedirs(UPDATE_DIR, exist_ok=True)
             name = os.path.basename(url.split("?")[0]) or "JL-S-PLT-Setup.exe"
             installer = os.path.join(UPDATE_DIR, name)
+            part = installer + ".part"
             req = urllib.request.Request(url, headers={"User-Agent": "JL-S-StreamLyrics"})
             with urllib.request.urlopen(req, timeout=30) as resp:
                 total = int(resp.headers.get("Content-Length") or 0)
                 got = 0
-                part = installer + ".part"
                 with open(part, "wb") as f:
                     while True:
                         chunk = resp.read(65536)
@@ -505,6 +505,11 @@ class Api:
                 os.replace(part, installer)
         except Exception:
             logger.exception("更新包下载失败")
+            if part:
+                try:
+                    os.remove(part)
+                except OSError:
+                    pass
             with self._update_lock:
                 self._update.update(state="error", error="下载失败，请检查网络后重试。")
             return
@@ -671,13 +676,8 @@ class Api:
             logger.exception("转发拖入路径失败")
 
     def _send_cmd(self, cmd):
-        try:
-            tmp = self.cmd_path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(cmd, f, ensure_ascii=False)
-            os.replace(tmp, self.cmd_path)
-        except Exception:
-            pass
+        # 原子写统一走 core.ipc：写临时文件 + fsync + 重试替换，worker 不会读到半截 JSON
+        ipc.atomic_write_json(self.cmd_path, cmd)
 
     def _spawn_worker(self):
         with self._worker_lock:
@@ -722,6 +722,9 @@ class Api:
             self._worker = None
 
     def _watchdog(self):
+        last_spawn = time.monotonic()
+        # 连续快速重启按 1 → 2 → 4 … 最长 30 秒退避，避免 worker 启动即崩时每秒刷日志
+        backoff = 1.0
         while True:
             time.sleep(1.0)
             need_restart = False
@@ -731,16 +734,24 @@ class Api:
                 need_restart = True
             else:
                 try:
-                    if (
+                    stale = (
                         time.time() - os.path.getmtime(self.state_path)
                         > self.STALE_TIMEOUT
-                    ):
-                        need_restart = True
+                    )
                 except OSError:
-                    pass
-            if need_restart:
-                logger.info(
-                    "watchdog respawn needed (worker=%s)",
-                    "None" if w is None else w.poll(),
-                )
-                self._spawn_worker()
+                    # state.json 还不存在（首次启动或刚被清理）：按 worker 存活时长判断，
+                    # 否则「进程活着但一直不产出快照」的情形永远检测不到
+                    stale = time.monotonic() - last_spawn > self.STALE_TIMEOUT
+                need_restart = stale
+            if not need_restart:
+                backoff = 1.0
+                continue
+            if time.monotonic() - last_spawn < backoff:
+                continue
+            logger.info(
+                "watchdog respawn needed (worker=%s)",
+                "None" if w is None else w.poll(),
+            )
+            self._spawn_worker()
+            last_spawn = time.monotonic()
+            backoff = min(30.0, backoff * 2)

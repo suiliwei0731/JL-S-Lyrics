@@ -13,11 +13,12 @@ src/worker.err.log
 src/config.json
 src/cache/
 
-# 构建产物（构建脚本保留在 build/，产物不提交）
+# 本地开发/发版工具与测试脚本（不随仓库分发，本地保留）
+build/
+tests/
+
+# 构建产物
 dist/
-build/pyinstaller/
-build/webview2/
-build/version_info.txt
 release/
 release-notes/
 

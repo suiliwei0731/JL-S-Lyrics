@@ -55,7 +55,6 @@ motion/
 | 字段 | 说明 |
 | --- | --- |
 | `id` | 皮肤 ID，必须与目录名一致 |
-| `name` | 展示名，与控制台卡片一致（云歌 / 拾光 / 星弦 / 落雨 / 华章 / 黑金 / 幻脉） |
 | `api` | SDK 接口版本，当前只能为 `1` |
 | `size` | `[w, h]` 窗口逻辑尺寸 |
 | `entry` | 皮肤目录内页面相对路径，不得越界 |
@@ -63,30 +62,29 @@ motion/
 | `splitPer` | 正整数，当前皮肤拆句字数 |
 | `params` | v1 固定 `{}`，由 SDK 透传到 `ctx.params`；视觉参数继续留在 `theme.js` / `config.js` / `layout.js` |
 
-`name` / `author` / `price` / `style` / `tags` / `uploaded_at` / `recommended` 等展示元数据由两份表承载
-（随安装包分发，改表即改线上展示）：
+`effect.json` **只写页面/接口配置**，不写 `name` / `author` / `price` / `style` / `tags` / `uploaded_at` / `recommended`
+等展示元数据（写了会被忽略并记一条 warning，不影响加载）。
 
-- 每套皮肤的 `effect.json`：**作者的设置**，写 `name` / `author` / `price` / `style` / `tags` / `uploaded_at`（不写 `recommended`），方便后续数据同步；
-- `motion/catalog.json`：**工具收集表**，`effects.<皮肤 id>` 下记录同样字段并额外维护 `recommended`（「热门」推荐位）。
-
-当前阶段卡片显示以 `catalog.json` 为准，catalog 没有该皮肤条目时才回退 `effect.json` 的同名字段。
+展示元数据（名称 / 作者 / 售价 / 风格 / 标签 / 时间 / 推荐位）**只存在 `motion/catalog.json`**
+（随安装包分发，改表即改线上展示）：`effects.<皮肤 id>` 下记录全部字段，由作者投稿审核后在投稿页面填写（当前阶段人工维护），
+`recommended` 是工具侧「热门」推荐位。
 
 | catalog 字段 | 说明 |
 | --- | --- |
-| `name` | 可选，控制台卡片与悬浮详情显示的动效名称；不写则沿用 `effect.json` 的 `name` |
-| `author` | 可选，来源/作者（当前六套均为 `官方制作`），缺省 `"匿名"`；控制台悬浮详情最多显示前 8 个字，超出用「…」截断 |
+| `name` | 可选，控制台卡片与悬浮详情显示的动效名称；不写或写错则回退皮肤 id |
+| `author` | 可选，来源/作者，缺省 `"匿名"`；控制台悬浮详情最多显示前 8 个字，超出用「…」截断 |
 | `price` | 可选，`0.00`–`9.99`（只有个位 + 两位小数），缺省 `0.0`；只写价格数字（`0.00` 即免费；写 `"3.50"` 或 `3.5` 都按 `3.50` 显示），超上限钳到 `9.99`，不会变免费 |
 | `style` | 可选，`红歌` / `简约` / `朴素` / `复古`；留空或写错都不参与风格筛选 |
 | `tags` | 可选，最多 6 项、每项 1–4 字的字符串数组；空项/超 4 字的项不显示，悬浮详情「标签」只显示前 3 个 |
 | `uploaded_at` | 可选，`YYYY.MM.DD HH:MM`（如 `2026.12.21 09:51`），供「上传时间最新」排序与悬浮详情「发布时间」（同一样式），后端另派生 `upload_ts` |
-| `recommended` | 仅 `catalog.json` 维护（工具侧「热门」推荐位），布尔，缺省 `false`；卡片左上角红底白字「Hot」三角角标；「热门推荐」排序 = 热门在前，同一档位（同为热门或同为非热门）按发布时间最新排序 |
+| `recommended` | 工具侧「热门」推荐位，布尔，缺省 `false`；卡片左上角红底白字「Hot」三角角标；「热门推荐」排序 = 热门在前，同一档位（同为热门或同为非热门）按发布时间最新排序 |
 
-> `hot` 字段已停用（暂无真实热度数据），两份表里都不写。
+> `hot` 字段已停用（暂无真实热度数据），表里不写。
 
-表里没有条目时回退读 `effect.json` 的同名字段（兼容旧写法）；单个字段写错只回退该字段默认值并记日志，
+表里没有该皮肤条目或字段时按默认值处理（`name` 回退皮肤 id），单个字段写错只回退该字段默认值并记日志，
 不丢整条、不影响皮肤加载。前端不直接读取这两份文件，展示字段由 `console_api.get_state().motion_effects` 下发。
 
-当前七套皮肤配置（写入各自 `effect.json`）：
+当前八套皮肤配置（写入各自 `effect.json`）：
 
 | id | size | lineFeed | splitPer |
 | --- | --- | --- | ---: |
@@ -230,11 +228,10 @@ window.JL_SKIN = {
 | --- | --- |
 | 是否彻底删除 | **否**。本阶段不删除引擎内的旧函数，避免为统一接口做无关重构，也避免破坏改造前基线与离屏调试链路。 |
 | 是否保留为兼容接口供皮肤调用 | **否**。生产页面、`skin.js`、生产引擎链路一律不得调用 `split()` / `splitLines()`；`bridge.js` 删除后不再有生产调用点。 |
-| 是否仅保留供历史基线和调试工具 | **是**。`motion-lab/tools/*` 等离屏截图与调试脚本可继续调用旧接口生成单帧、复现改造前基线，属沙盒工具的兼容能力，**不进入正式生产链路**、不构成第二套生产拆句逻辑。 |
+| 是否仅保留供历史基线和调试工具 | **是**。维护者本地的离屏截图与调试脚本可继续调用旧接口生成单帧、复现改造前基线，属本地工具的兼容能力，**不进入正式生产链路**、不构成第二套生产拆句逻辑。 |
 
 > 措辞澄清：这里说的「不进入正式生产链路」只限定旧接口的**使用位置**——生产页面、`skin.js`、
-> 生产引擎链路不得依赖它们。调试工具可以保留、维护并提交；`motion-lab/` 目录被 `.gitignore`
-> 忽略是项目既有约定，不是对调试工具本身能否提交到仓库的限制。
+> 生产引擎链路不得依赖它们。离屏调试脚本由维护者本地保留，不随仓库分发。
 
 边界要求：
 
@@ -276,7 +273,7 @@ window.JL_SKIN = {
 1. 复制整个目录：`<现有特效>` → `<新特效 id>`。
 2. 重写 `theme.js`：色板、`ribbons` 轨迹、`cloth()`/`build()` 贴图、`behind`/`front` 装饰层、`lyric` 样式。
    `engine.js` / `skin.js` / `style.css` 不动，`index.html` 只改 `<title>`。
-3. 写 `effect.json`：按「目录与配置」一节声明 `id` / `name` / `size` / `lineFeed` / `splitPer` 等。
+3. 写 `effect.json`：按「目录与配置」一节只声明 `id` / `api` / `size` / `entry` / `lineFeed` / `splitPer` / `params`（不写展示元数据）；卡片展示元数据登记到 `motion/catalog.json`。
    **这是唯一登记来源**：`config.py` 与控制台都从扫描结果读取，不再需要改 `MOTION_EFFECTS`、
    `console.js` 数组或 `console.html` 卡片。
 4. 出卡片截图：离屏渲染落地页面（透明底，`.fx-card` 会给黑底），截图放 `src/frontend/img/effects/<id>.png`，见下。
@@ -284,14 +281,9 @@ window.JL_SKIN = {
 
 ## 验证
 
-- **S0 Spike（已通过）**：真实 WebView2 透明浮窗验证冷启动 / 换肤两条路径下
-  `../sdk/jl-sdk.js` 200、`pywebview.api` 注入、透明背景与尺寸；对照 HTTP 根场景复现 `../sdk` 404。
-  探针在 `motion-lab/spike-load/`（该目录按既有 `.gitignore` 不纳入版本库）。
-- **改造前基线图**：`motion-lab/spike-load/s0_baseline.js` 用同一份宿主快照给六套皮肤离屏截图，
-  产物在 `motion-lab/out/s0-baseline/<id>.png`；迁移后按同状态重截对照。
-- **离屏截图**（核对单帧画面、抓页面报错）：headless Chrome + `puppeteer-core`，
-  脚本见 `motion-lab/tools/card-shot.js`（`motion-lab/` 按既有 `.gitignore` 不纳入版本库）。停掉主循环 →
-  `split()`（需要时）→ `setLine` → `paint(t)` → 截 `#stage`。
-- **真透明窗口**（核对实际透明与尺寸）：`motion-lab/refs/打开透明窗口.py`。
-  pywebview / WebView2 会把 `file://` 的 `?` 转义成 `%3F`，参数只能写在 `#` 后。
-- 结论按 `lyric-tool-engineering` 规范标注（代码已确认 / 实际运行已验证 / 尚待验证）。
+- **冷启动与换肤**：在真实 WebView2 透明浮窗中核对 `../sdk/jl-sdk.js` 正常加载、
+  `pywebview.api` 注入、透明背景与 `effect.json.size` 尺寸正确；对照 HTTP 根场景可复现 `../sdk` 404。
+- **离屏截图**（核对单帧画面、抓页面报错）：可用 headless Chrome + `puppeteer-core`
+  停掉主循环 → `split()`（需要时）→ `setLine` → `paint(t)` → 截 `#stage`；相关脚本由维护者本地保留，不随仓库分发。
+- **真透明窗口**（核对实际透明与尺寸）：pywebview / WebView2 会把 `file://` 的 `?` 转义成 `%3F`，参数只能写在 `#` 后。
+- 结论标注证据等级（代码已确认 / 实际运行已验证 / 尚待验证）。

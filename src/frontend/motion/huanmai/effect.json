@@ -1,15 +1,9 @@
 {
   "id": "huanmai",
-  "name": "幻脉",
   "api": 1,
   "size": [880, 468],
   "entry": "index.html",
   "lineFeed": "current",
   "splitPer": 2,
-  "params": {},
-  "author": "SLW_0731",
-  "price": 0.0,
-  "style": "简约",
-  "tags": ["霓虹", "炫彩", "动感"],
-  "uploaded_at": "2026.12.23 17:20"
+  "params": {}
 }
