@@ -220,6 +220,23 @@
   .row.is-locked[data-lock-hint] > label::after { content: attr(data-lock-hint); }
   .row.is-locked .ctl { opacity: .3; pointer-events: none; filter: saturate(.3); }
 
+  /* 动效模式提示：仅动效模式下显示（applyZone 切换 hidden） */
+  .page-tip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 0;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 214, 10, .3);
+    border-radius: 10px;
+    background: rgba(255, 214, 10, .16);
+    color: #ffe14d;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .page-tip[hidden] { display: none; }
+  .page-tip svg { flex: none; width: 15px; height: 15px; opacity: .9; }
+
   /* ── 播放信息 ───────────────────────────────────────── */
   .songline { display: flex; align-items: baseline; gap: 9px; min-width: 0; width: 100%; }
   .songline b {
@@ -852,6 +869,34 @@
     margin-top: auto;
     padding: 4px 10px 14px;
   }
+  /* 客服微信二维码：位于主按钮上方，宽度与主按钮一致，不改动主按钮尺寸 */
+  .side-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    margin: 0 0 12px;
+    padding: 10px 10px 9px;
+    border: 1px solid rgba(255, 255, 255, .08);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .04);
+  }
+  .side-qr img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    background: #fff;
+    object-fit: contain;
+  }
+  .side-qr span {
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
   .side-overlay {
     display: flex;
     align-items: center;
@@ -1203,7 +1248,7 @@
   .contact-pop {
     position: fixed;
     z-index: 60;
-    width: 188px;
+    width: 210px;
     padding: 12px;
     border: 1px solid var(--line-2);
     border-radius: 14px;
@@ -1214,20 +1259,6 @@
   .qc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
   .qc-head b { font-size: 13px; }
   .qc-head span { color: var(--text-3); font-size: 10.5px; }
-  .qc-qr {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 164px;
-    border-radius: 10px;
-    background: #fff;
-    overflow: hidden;
-  }
-  .qc-qr img { width: 100%; height: 100%; object-fit: contain; }
-  .qc-qr img[hidden] { display: none; }
-  .qc-qr-fallback { color: var(--text-3); font-size: 11.5px; }
-  .qc-qr.no-qr { background: rgba(255, 255, 255, .05); }
-  .qc-qr.no-qr .qc-qr-fallback { color: var(--text-2); }
   .qc-copy {
     display: flex;
     align-items: center;
@@ -1235,7 +1266,6 @@
     gap: 8px;
     width: 100%;
     height: 34px;
-    margin-top: 10px;
     padding: 0 10px;
     border: 0;
     border-radius: 9px;

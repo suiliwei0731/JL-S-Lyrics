@@ -484,6 +484,8 @@ function applyZone(zone) {
   $('basicGroup').hidden = !basic;
   $('motionGroup').hidden = basic;
   setPressed('zoneSeg', 'zone', basic ? 'basic' : 'motion');
+  // 动效模式提示：字体与字效页、窗口设置页底部提示部分功能不可用
+  document.querySelectorAll('[data-motion-tip]').forEach(el => { el.hidden = basic; });
   // 动效模式：字体与字效页只放开字体
   applyFreeze('style', basic ? [] : ['motion'], basic ? '' : MOTION_FREEZE);
   applyLayoutFreeze(layoutKey(S));
@@ -1183,11 +1185,11 @@ $('overlayBtn').addEventListener('click', async () => {
 $('reloadBtn').addEventListener('click', () => call('refresh_lyrics'));
 
 /* ---------- 关于 · 联系方式 ---------- */
-// 悬浮或点击图标弹出二维码 + 可复制文本；二维码图缺失时文本按钮照常可用
+// 悬浮或点击图标弹出可复制文本（不展示二维码）
 const CONTACTS = {
-  wechat: { name: '微信', value: 'SLW_0731', qr: 'img/contacts/qr-wechat.png' },
-  douyin: { name: '抖音', value: '164761298', qr: 'img/contacts/qr-douyin.png' },
-  mail: { name: '网易邮箱', value: 'jianliuforge@163.com', qr: 'img/contacts/qr-mail.png' },
+  wechat: { name: '微信', value: 'SLW_0731' },
+  douyin: { name: '抖音', value: '164761298' },
+  mail: { name: '网易邮箱', value: 'jianliuforge@163.com' },
 };
 
 const contactPop = $('contactPop');
@@ -1215,17 +1217,6 @@ function showContactPop(key) {
   $('qcValue').textContent = c.value;
   $('qcCopy').classList.remove('copied');
   $('qcTip').hidden = true;
-
-  const img = $('qcQr'), box = $('qcQrBox');
-  box.classList.remove('no-qr');
-  $('qcQrFallback').hidden = true;
-  img.hidden = false;
-  img.onerror = () => {
-    img.hidden = true;
-    box.classList.add('no-qr');
-    $('qcQrFallback').hidden = false;
-  };
-  img.src = c.qr;
 
   document.querySelectorAll('.contact-ico').forEach(b =>
     b.setAttribute('aria-expanded', String(b.dataset.contact === key)));
